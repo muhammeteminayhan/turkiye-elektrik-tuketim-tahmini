@@ -1,0 +1,13 @@
+# Normalise line endings so that a Windows checkout and Linux CI agree.
+* text=auto eol=lf
+
+# Makefile recipes are tab-sensitive; keep them LF no matter the platform.
+Makefile text eol=lf
+
+# Binary artefacts committed for the README.
+*.png binary
+*.jpg binary
+*.parquet binary
+
+# Lock file: keep diffs readable but never merge it by hand.
+uv.lock -diff linguist-generated=true

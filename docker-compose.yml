@@ -1,0 +1,34 @@
+# Two services: the CLI image, and an MLflow tracking UI reading the same
+# ./mlruns directory. Both are built from this repository's own Dockerfile,
+# so there is no external image tag to trust or keep pinned.
+services:
+  app:
+    build: .
+    env_file:
+      - .env
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - ./data:/app/data
+      - ./forecasts:/app/forecasts
+      - ./reports:/app/reports
+      - ./models:/app/models
+      - ./docs/img:/app/docs/img
+      - ./mlruns:/app/mlruns
+    depends_on:
+      - mlflow
+    command: ["--help"]
+
+  mlflow:
+    build: .
+    entrypoint: ["mlflow"]
+    command:
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=file:///app/mlruns
+      - --default-artifact-root=file:///app/mlruns
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlruns:/app/mlruns

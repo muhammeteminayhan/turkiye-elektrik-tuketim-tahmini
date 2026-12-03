@@ -1,0 +1,44 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Data (raw EPIAS / Open-Meteo payloads are never committed)
+/data/*
+!/data/reference/
+
+# Experiment tracking
+mlruns/
+mlartifacts/
+.mlflow/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Models (large binaries; see docs/adr for storage policy)
+models/*.txt
+models/*.pkl
+models/*.ckpt
+models/*.pt
+lightning_logs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
