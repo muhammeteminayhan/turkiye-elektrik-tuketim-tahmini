@@ -476,3 +476,39 @@ soğutma ise elektrikli. Bu açıklama doğrulanmadı, yalnızca ölçümle uyum
    bulabilir) ama katkısı Faz 5'te ölçülecek.
 3. Gün uzunluğu / mevsimsellik özellikleri gerekli: kış seviyesini sıcaklık
    açıklamıyor, o hâlde başka bir şey açıklıyor.
+
+### Örnek veri seti commit'lenmeyecek (yeniden dağıtım koşulu doğrulanamadı)
+
+Brief bu kararı koşullu bağlamıştı: "EPİAŞ verisinin yeniden dağıtım
+koşullarını kontrol et; küçük bir örnek veri setini demo için commit'lemek
+**mümkün görünüyorsa** [SOR]."
+
+Kontrol edildi, altı adres denendi:
+
+| Adres | Sonuç |
+|---|---|
+| `seffaflik.epias.com.tr/` | HTTP 200 ama gövde JavaScript ile çiziliyor; yalnızca sayfa başlığı alınabildi |
+| `seffaflik.epias.com.tr/.../real-time-consumption` | aynı; metin yok |
+| `epias.com.tr/` | 200, okundu; lisans, telif, kullanım koşulu veya yeniden dağıtım ifadesi yok |
+| `epias.com.tr/kullanim-kosullari/` | 404 |
+| `epias.com.tr/en/terms-of-use/` | 404 |
+| `seffaflik.epias.com.tr/transparency/` | iki denemede de zaman aşımı |
+
+Kurumsal sitedeki hukuki bağlantılar yalnızca KVKK aydınlatma metinleri ve
+mevzuat dizini; veri lisansı niteliğinde bir sayfa yok. Yani yeniden
+dağıtıma izin verildiğini gösteren bir kaynak bulunamadı.
+
+**Karar:** örnek veri seti commit'lenmiyor, brief'in varsayılanı korunuyor
+(`/data/*` gitignore'da, yalnızca `/data/reference/` izleniyor). Koşul
+oluşmadığı için [SOR] olarak da sorulmadı.
+
+Bunun bedeli küçük: depoyu klonlayan biri demo için `loadforecast ingest`
+çalıştırmak üzere kendi EPİAŞ hesabını kullanacak. Karşılığında izni
+belgelenmemiş veriyi herkese açık bir depoya koymamış oluyoruz. İzin
+gerekirse doğru yol EPİAŞ'tan yazılı onay almak; o zaman karar yeniden
+değerlendirilebilir.
+
+Not: `data/reference/province_weights.csv` ve `holidays_tr.csv` bu kapsamda
+değil — ikisi de ham veri değil, bizim ürettiğimiz türetilmiş referans
+tablolar (ağırlıklar ölçülmüş paylardan hesaplandı, takvim kaynaklı
+tarihlerden derlendi).
