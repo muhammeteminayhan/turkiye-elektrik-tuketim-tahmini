@@ -244,3 +244,151 @@ hava seti yalnızca 2024-01-21'den itibaren mümkün.
 yerel günü ise iki UTC gününe yayılıyor (DST döneminde 23 veya 25 saate).
 İlk uygulama bu yüzden kenar saatleri kaybediyordu. İstek her iki yandan bir
 gün genişletiliyor, sonra yerel gün penceresine filtreleniyor.
+
+## Faz 3 — Takvim ve yapısal kırılma kararları
+
+### `holidays` kütüphanesi arife yarım günlerini zaten kapsıyor
+
+Brief "arife yarım günlerini kapsayıp kapsamadığını kontrol et, eksikleri
+tamamla" diyordu. Kontrol edildi: `holidays` 0.110'un Türkiye varlığı
+`supported_categories = ('half_day', 'public')` sunuyor ve `half_day`
+kategorisi arifeleri `"Ramazan Bayramı (saat 13.00'ten)"` biçiminde
+veriyor — Ramazan, Kurban ve Cumhuriyet Bayramı arifeleri dâhil. Dini bayram
+tarihleri 2016–2027 boyunca doğru kayıyor. Dolayısıyla arifeler elle
+tamamlanmadı; `CATEGORIES` sabiti iki kategoriyi birlikte istiyor.
+
+Bu önemli bir tuzak: `half_day` istenmezse arifeler takvimde hiç görünmez ve
+Türkiye yük modellerinin sık yaptığı hata tam budur.
+
+### İdari izinlerin gerçek kaynağı Resmî Gazete değil
+
+Brief bu günlerin "Resmî Gazete'de yayımlanan Cumhurbaşkanlığı genelgeleri"
+ile doğrulanmasını istiyordu. Araştırma farklı bir gerçek gösterdi: idari
+izinler çoğunlukla **Cumhurbaşkanlığı İdari İşler Başkanlığı'nın kamu
+kurumlarına gönderdiği yazı** ya da Kabine sonrası açıklama ile veriliyor
+(2024 Ramazan izni Metin Kıratlı imzalı yazıyla duyurulmuştu). Resmî
+Gazete'de genelge olarak çıkanlar da var (2021/13), ama bunlar gruba özel
+izinler. Bu yüzden `source_url` alanına, tarihi açıkça yazan en güvenilir
+sayfa kaydedildi ve kaynak türü bu notla belgelendi.
+
+### Aday günler veriden çıkarıldı, takvime kaynaktan girdi
+
+On bir yıl boyunca Resmî Gazete arşivini kör taramak ölçeklenmiyordu. Bunun
+yerine elimizdeki saatlik tüketim adayları önerdi: iki sinyal hesaplandı —
+**seviye** (günlük toplam / yakındaki aynı hafta günü medyanı) ve **rampa**
+(09–17 ortalaması / 02–05 ortalaması). Rampa şart: yalnız seviye kullanılırsa
+ılık hava günleri de tatil gibi görünüyor.
+
+Dedektör kendini doğruladı; en güçlü 16 adayın 14'ü kütüphanenin zaten
+bildiği arife yarım günleriydi.
+
+**Ölçülmüş kör nokta:** rampa sinyali bayram *öncesi* izinleri iyi yakalıyor,
+bayram *sonrası* izinleri sistematik olarak kaçırıyor. İlan edilmiş 2–4 Nisan
+2025 izinlerinde seviye düşüyor (0,87 / 0,95 / 0,95) ama rampa 1'in üstüne
+çıkıyor (1,19 / 1,06 / 1,04): bayram sonrası günlerde sanayi gece yükü hâlâ
+kapalı, gündüz kısmen canlanıyor, yani gündüz/gece oranı artıyor. Bu yüzden
+dedektör bir araştırma aracı sayıldı, kaynak değil; takvim resmi duyurulardan
+yıl yıl kuruldu.
+
+### İki kanıt sınıfı ayrı tutuldu
+
+`administrative.py` iki sınıf tanımlıyor ve ayrımı `name` alanına yazıyor:
+
+- **EXPLICIT** — kaynak takvim tarihini kendisi yazıyor
+  (2019-06-07, 2021-05-10/11, 2022-07-13/14, 2023-06-26, 2024-04-08,
+  2026-05-25).
+- **DERIVED** — kaynak kuralı ve bayram tarihlerini veriyor, izin tarihlerini
+  yazmıyor ("bayramı takip eden 3 günlük süreyi de idari izin kapsamına
+  aldık", bayram 30 Mart–1 Nisan). Tarih aritmetikle çıkıyor, varsayımla
+  değil (2024-06-20/21 ve 2025-04-02/03/04). Beşinin hepsi ayrıca ölçülen
+  tüketimle sınandı; her biri ülke çapında tatilin ürettiği hafta içi
+  düşüşünü gösteriyor.
+
+Toplam 13 doğrulanmış idari izin günü takvime girdi.
+
+### Gruba özel idari izinler takvime girmedi
+
+2020 ve 2021 genelgelerinin çoğu hamile, kronik hastalığı olan ve 60 yaş üstü
+personeli kapsıyor. Bunlar kişileri mazur görüyor ama iş yerlerini
+kapatmıyor; genel tatilin yaptığı gibi ulusal yükü hareket ettirmiyorlar.
+Takvime koymak, olmayan bir tatil etkisi tanımlamak olurdu. Pandemi
+kısıtlamaları yapısal kırılma olarak ele alındı (bkz. ADR 0001).
+
+### Doğrulanamayan günler eklenmedi
+
+Brief'in kuralı uygulandı: kaynağı bulunamayan aday takvime girmiyor.
+Dışarıda bırakılanlar:
+
+- **2016, 2017, 2018 köprü günleri.** 2017 için "10 günlük idari izin"
+  iddiasına rastlandı ama tarihleri yazan bir sayfa doğrulanamadı.
+  2018-08-20 zaten kütüphanenin arife yarım günü.
+- **2019 Kurban.** Kaynaklar 9 güne çıkarılmadığını söylüyor.
+- **2022 Ramazan.** Doğrulama bulunamadı.
+- **2021-07-19.** Kaynaklar yarım gün mü tam gün mü konusunda çelişiyor;
+  çelişkili kanıtla kütüphanenin yarım gün değeri ezilmedi.
+- **Yılbaşı akşamları** (2018-12-31, 2021-12-31, 2023-12-29). Veride tutarlı
+  düşüş var ama resmi izin bulunamadı; fiilî yavaşlama resmi tatil değil.
+- **2023-04-17/18/19.** Muhtemelen Ramazan ayı etkisi; duyuru bulunamadı.
+
+### Ramazan ayı özelliği — ölçümle bulundu
+
+Bayramdan uzak anomali kümelerinin 2022–2025'te hepsi Ramazan ayı
+dönemlerine düştü (2025: 1–30 Mart, 2024: 11 Mart–9 Nisan, 2023: 23 Mart–20
+Nisan, 2022: 2 Nisan–1 Mayıs). Yani bayram tatilinden bağımsız olarak orucun
+kendisi iş günü rampasını bastırıyor. Bu yüzden `is_ramadan` tek bir sütun
+olarak eklendi.
+
+Pencere yeni bağımlılık eklemeden türetiliyor: Ramazan Bayramı'nın ilk günü
+1 Şevval olduğundan ondan önceki ay Ramazan'dır. `hijridate` kurmak yerine
+kütüphanenin bayram tarihinden 30 gün geriye sayılıyor. Maliyet başlangıçta
+±1 günlük hata (kameri ay 29 veya 30 gün); bu yüzden özellik bir **ay
+işareti**, gün indeksi değil. Türetilen 2024 penceresi (11 Mart–9 Nisan)
+gerçeğiyle birebir örtüşüyor.
+
+### Yapısal kırılmalarda sınırın kanıt sınıfı alan olarak tutuldu
+
+`breaks.py` her sınırı `sourced` ya da `modelling_choice` olarak işaretliyor.
+Pandemi rejiminin bitişi belgelenmiş bir olay değil; kısıtlamalar aylar
+boyunca parça parça kaldırıldı. Kaynaklı tarihle modelleme tercihini aynı
+alanda göstermek, bir yargıyı atıf gibi gösterirdi. Eğitimdeki ele alınış
+(bayrak / ağırlık / dışlama) ADR 0001'de gerekçelendirildi.
+
+Deprem kırılması bilerek **açık uçlu**: etkilenen illerdeki talep kaybı kısmen
+kalıcı, yani bu bir seviye kayması, sonu olan bir epizot değil. Akut ilk 14
+gün ayrı bayrakla ayrıldı, çünkü o günlerdeki düşüş davranış değil arz
+kesintisi.
+
+### Open-Meteo istek sınırları ölçüldü (Faz 2 düzeltmeleri)
+
+Tarihsel çekim sırasında üç kusur çıktı ve API'nin kendi hata gövdesinden
+ölçülerek düzeltildi (`{"error": true, "reason": "..."}` tam pencereyi
+veriyor):
+
+- **Arşiv gelecek tarih kabul etmiyor.** `start_date`/`end_date` izinli
+  aralığı `1940-01-01 .. bugün`; yerel-gün dolgusunun eklediği +1 gün 400
+  veriyordu. `accepts_future_end_date` alanı ve UTC'de kelepçe eklendi —
+  İstanbul tarihi UTC'den her gece üç saat ileride olabildiği için kelepçe
+  kasten UTC'de.
+- **İki tahmin ürününün alt sınırı tam olarak 2016-01-01**, yani projenin
+  veri başlangıcı; −1 günlük dolgu 2015-12-31 istiyordu. `earliest_date`
+  alanı eklendi. Bedeli: ilk yerel günün öndeki UTC saatleri eksik kalıyor,
+  bu kalite raporunda ölçülüyor.
+- **429 kalıcı hata sanılmıştı.** 4xx'i topluca "yeniden denemeye değmez"
+  saymak 429'u da kapsıyordu; oysa API açıkça "bir dakika sonra deneyin"
+  diyor. `RETRYABLE_STATUS = {408, 429}` ayrıldı ve bekleme bir dakikalık
+  bütçeyi aşacak kadar uzatıldı (5s→120s).
+
+Ayrıca Open-Meteo çağrıları **ağırlıklı** sayıyor (yaklaşık gün × değişken /
+24): 366 günlük 4 değişkenli bir istek ≈ 61 birim, 11 ilin bir yıllık parçası
+≈ 670 birim, yani dakikalık 600 birim bütçesini tek parçada aşıyor.
+`openmeteo_min_interval_s` 0,25'ten **6,0** saniyeye çıkarıldı; günlük
+üretim koşusu üç gün istediği için sınırın yanından geçmiyor.
+
+### Hava verisi parça başına yazılıyor
+
+`ingest_weather` tüm parçaları toplayıp sonunda bir kez yazıyordu. Son parça
+reddedilince 121 isteğin tamamı çöpe gitti. Artık her parça indiği gibi
+yazılıyor; `(ts_utc, province)` üzerinde birleştiği için yarım kalan çekim
+tekrarlanmıyor, kaldığı yerden sürüyor. Arşiv ürünü bu düzeltmeden sonra
+571.560 satır olarak tamamlandı (2016-01-01…2026-12-03, 66 istek, tek 429
+yok).
