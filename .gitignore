@@ -3,6 +3,11 @@
 .env.*
 !.env.example
 
+# EPIAS session ticket (TGT) cache. Short-lived, but still a credential:
+# eptr2 writes it to its tgt_path, which this project points at .cache/.
+.cache/
+.eptr2-tgt
+
 # Data (raw EPIAS / Open-Meteo payloads are never committed)
 /data/*
 !/data/reference/

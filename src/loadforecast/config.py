@@ -47,6 +47,8 @@ class Paths:
     reports: Path = PROJECT_ROOT / "reports"
     models: Path = PROJECT_ROOT / "models"
     images: Path = PROJECT_ROOT / "docs" / "img"
+    #: Short-lived credential artefacts (EPIAS ticket cache). Git-ignored.
+    cache: Path = PROJECT_ROOT / ".cache"
 
     def ensure(self) -> None:
         """Create every directory that the pipeline writes into."""
@@ -59,6 +61,7 @@ class Paths:
             self.reports,
             self.models,
             self.images,
+            self.cache,
         ):
             target.mkdir(parents=True, exist_ok=True)
 
@@ -87,19 +90,28 @@ class Province:
 
 #: City-centre coordinates. Open-Meteo snaps each request to its own grid, so
 #: sub-kilometre precision is irrelevant here. Consumption weights are NOT
-#: hard-coded: they are derived from the EPIAS percentage-consumption-info
-#: service at ingestion time (see docs/DECISIONS.md).
+#: hard-coded: they come from the EPIAS percentage-consumption-info service
+#: (see loadforecast.ingest.weights and docs/DECISIONS.md).
+#:
+#: Membership was chosen from measured EPIAS consumption shares rather than
+#: assumed. That measurement put TEKIRDAG inside the national top ten, ahead
+#: of Mersin and Gaziantep; both of the latter are kept anyway because the
+#: south-east and the eastern Mediterranean are climatically distinct from
+#: the Marmara cluster, and weather diversity is the point of sampling.
+#: EPIAS splits Istanbul into ISTANBUL-ASYA and ISTANBUL-AVRUPA; their shares
+#: are summed onto one weather point, together the largest at about 22%.
 PROVINCES: tuple[Province, ...] = (
-    Province("Istanbul", 41.0082, 28.9784, ("Istanbul-Asia", "Istanbul-Europe", "Istanbul")),
-    Province("Ankara", 39.9334, 32.8597, ("Ankara",)),
-    Province("Izmir", 38.4237, 27.1428, ("Izmir",)),
-    Province("Bursa", 40.1826, 29.0665, ("Bursa",)),
-    Province("Antalya", 36.8969, 30.7133, ("Antalya",)),
-    Province("Konya", 37.8746, 32.4932, ("Konya",)),
-    Province("Adana", 37.0000, 35.3213, ("Adana",)),
-    Province("Kocaeli", 40.7654, 29.9408, ("Kocaeli",)),
-    Province("Gaziantep", 37.0662, 37.3833, ("Gaziantep",)),
-    Province("Mersin", 36.8121, 34.6415, ("Mersin", "Icel")),
+    Province("Istanbul", 41.0082, 28.9784, ("İSTANBUL-ASYA", "İSTANBUL-AVRUPA")),
+    Province("Ankara", 39.9334, 32.8597, ("ANKARA",)),
+    Province("Izmir", 38.4237, 27.1428, ("İZMİR",)),
+    Province("Bursa", 40.1826, 29.0665, ("BURSA",)),
+    Province("Antalya", 36.8969, 30.7133, ("ANTALYA",)),
+    Province("Kocaeli", 40.7654, 29.9408, ("KOCAELİ",)),
+    Province("Adana", 37.0000, 35.3213, ("ADANA",)),
+    Province("Konya", 37.8746, 32.4932, ("KONYA",)),
+    Province("Tekirdag", 40.9833, 27.5167, ("TEKİRDAĞ",)),
+    Province("Mersin", 36.8121, 34.6415, ("MERSİN", "İÇEL")),
+    Province("Gaziantep", 37.0662, 37.3833, ("GAZİANTEP",)),
 )
 
 #: Hourly Open-Meteo variables requested from both the archive (ERA5) and the
@@ -144,6 +156,14 @@ class Settings(BaseSettings):
     #: Minimum delay between consecutive EPIAS calls, in seconds.
     epias_min_interval_s: float = Field(default=0.6, ge=0.0)
     openmeteo_max_retries: int = Field(default=5, ge=1, le=10)
+    #: Days per Open-Meteo request. One year keeps the response a few MB.
+    openmeteo_chunk_days: int = Field(default=365, ge=1, le=366)
+    #: Minimum delay between consecutive Open-Meteo calls, in seconds.
+    openmeteo_min_interval_s: float = Field(default=0.25, ge=0.0)
+    #: Fixed forecast lead used for the leakage-free weather product. Day 2
+    #: means "predicted 48 hours before valid time", which is before the
+    #: 10:00 cutoff for every hour of D+1; day 1 would leak the late hours.
+    weather_lead_days: int = Field(default=2, ge=1, le=7)
 
     # -- leakage control ---------------------------------------------------- #
     #: Local wall-clock time on day D at which the D+1 forecast is issued.
@@ -166,6 +186,30 @@ class Settings(BaseSettings):
     #: it is only ever used for training.
     backtest_start_date: date = date(2023, 1, 1)
     backtest_end_date: date | None = None
+
+    # -- province weights -------------------------------------------------- #
+    #: Monthly periods used to measure province consumption shares.
+    #:
+    #: Two constraints pin this window down. It ends before
+    #: `backtest_start_date`, because weights are a fitted quantity and
+    #: measuring them on test-period consumption would leak. And it starts at
+    #: 2021-03, because every earlier period measured was unusable: empty
+    #: before 2018-10, partially rolled out through 2019, and corrupted from
+    #: 2020-03 to 2021-02, when six south-eastern provinces reported totals
+    #: around a hundred times too large (Sanliurfa alone appeared as 32-50%
+    #: of national consumption). See docs/DECISIONS.md.
+    weights_start_period: date = date(2021, 3, 1)
+    weights_end_period: date = date(2022, 12, 1)
+
+    # -- province-share plausibility gates --------------------------------- #
+    #: A period is accepted only if it reports at least this many provinces,
+    #: which excludes the partial-rollout era.
+    weights_min_provinces: int = Field(default=60, ge=1)
+    #: ...and if no single province exceeds this share of the national total.
+    weights_max_province_share_pct: float = Field(default=25.0, gt=0.0)
+    #: ...and if the national monthly total falls in this plausible band (MWh).
+    weights_min_total_mwh: float = Field(default=5e6, gt=0.0)
+    weights_max_total_mwh: float = Field(default=4e7, gt=0.0)
 
     # -- live monitoring ---------------------------------------------------- #
     #: Open a GitHub issue when the trailing 7-day live MAPE exceeds the

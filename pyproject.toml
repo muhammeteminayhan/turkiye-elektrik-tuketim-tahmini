@@ -94,6 +94,11 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ARG", "DTZ"]
+# RUF001 flags "ambiguous" Turkish letters such as the dotless i. Folding
+# exactly those letters is the purpose of these modules, so the characters
+# have to appear literally.
+"src/loadforecast/ingest/weights.py" = ["RUF001"]
+"src/loadforecast/calendar/*.py" = ["RUF001", "RUF003"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["loadforecast"]

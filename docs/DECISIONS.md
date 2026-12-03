@@ -129,9 +129,118 @@ değil, her seri için ölçülen ve raporlanan bir metrik.
 
 ### Sıcaklık ağırlıkları EPİAŞ'tan, TÜİK nüfusundan değil
 
-`percentage-consumption-info` gerçek il bazlı tüketim payı
-(`consumptionRatioBasedOnProvince`) ve MWh cinsinden `generalTotal` veriyor.
-Nüfus yerine gerçek tüketim payı kullanmak, sanayi yoğun illerin (Kocaeli
-gibi) ağırlığını doğru yansıtıyor. EPİAŞ il listesinde İstanbul
-"Istanbul-Asia" ve "Istanbul-Europe" olarak ikiye bölünmüş; tek bir hava
-durumu noktası kullanıldığı için bu iki satırın payları toplanıyor.
+`percentage-consumption-info` gerçek il bazlı tüketim verisi veriyor. Nüfus
+yerine gerçek tüketim payı kullanmak, sanayi yoğun illerin (Kocaeli gibi)
+ağırlığını doğru yansıtıyor. EPİAŞ il listesinde İstanbul `İSTANBUL-ASYA` ve
+`İSTANBUL-AVRUPA` olarak ikiye bölünmüş; tek bir hava durumu noktası
+kullanıldığı için bu iki satırın payları toplanıyor (birlikte ülkenin en
+büyük bloğu, ~%21).
+
+Servis `province_id` olmadan çağrıldığında tüm illeri tek yanıtta döndürüyor;
+`province_id` göndermek gereksiz (kimlikler 10, 20, 30… şeklinde, `1` boş
+dönüyor).
+
+### İl seçimi ölçüme dayalı: 11 nokta, ulusal tüketimin %59,13'ü
+
+İl listesi tahminle değil ölçülen tüketim paylarıyla belirlendi. Ölçüm
+**TEKİRDAĞ**'ı (%2,36) ulusal ilk ona soktu — brief'in örnek listesindeki
+Mersin ve Gaziantep'in üstünde. Tekirdağ eklendi; Mersin ve Gaziantep yine
+korundu, çünkü güneydoğu ve doğu Akdeniz iklimsel olarak Marmara kümesinden
+belirgin biçimde farklı ve örneklemenin amacı tam olarak bu çeşitlilik.
+Sonuç: 11 hava durumu noktası, ulusal tüketimin **%59,13'ü**.
+
+### `percentage-consumption-info` olduğu gibi kullanılamaz (kritik)
+
+2016-01 ile 2026-10 arasındaki **her aylık dönem tek tek ölçüldü** ve servis
+dört ayrı rejim gösterdi:
+
+| Dönem | Durum |
+|---|---|
+| 2016-01 → 2018-09 | Boş; servis hiç satır döndürmüyor |
+| 2018-10 → 2018-12 | Yalnızca 10–11 il, biri (VAN) ~%50 |
+| 2019 | 34–51 il, İstanbul-Avrupa %29–40 — kapsama eksik |
+| **2020-03 → 2021-02** | **Bozuk**: altı güneydoğu ili yüz kat fazla değer bildiriyor; ŞANLIURFA tek başına ülkenin %32–50'si olarak görünüyor |
+| 2021-03 → 2026-10 | Sağlam: ~80 il, İstanbul-Avrupa %12–18, aylık toplam 12–21 TWh |
+
+`consumptionRatioBasedOnProvince` kolonu kurtarıcı değil: her dönemde tam
+%100'e topluyor çünkü `generalTotal` ne derse onu normalize ediyor — bozuk
+aylarda Şanlıurfa'yı sadakatle "ülkenin yarısı" olarak raporluyor. İki
+kolondan birine güvenmek, tek bir güneydoğu ilinin hâkim olduğu bir "Türkiye
+sıcaklığı" serisi üretir ve bütün hava feature'larını sessizce zehirlerdi.
+
+Bu yüzden her dönem üç makullük kapısından geçiriliyor (hepsi `config.py`'de
+ayarlanabilir): en az 60 il bildirilmiş olmalı, ulusal aylık toplam 5–40 TWh
+bandında olmalı, ve hiçbir il ulusal toplamın %25'ini aşmamalı. Reddedilen
+dönemler sessizce ortalamaya katılmıyor, `WeightsResult.rejected_periods`
+içinde gerekçesiyle raporlanıyor.
+
+Ağırlık penceresi bu yüzden **2021-03 … 2022-12** (22 sağlam dönem): hem
+bozuk bloğun dışında, hem de backtest başlangıcından (2023-01-01) tamamen
+önce. Her dönem kendi içinde paya normalize edilip sonra ortalanıyor, böylece
+toplamı şişmiş bir ay ağırlıklara hâkim olamıyor.
+
+Not: 2024'ten sonra bildirilen il sayısı düşüyor (82 → 2026-10'da 51).
+Göreli paylar kararlı kalıyor, ama bu düşüş `weights_min_provinces` eşiğinin
+ileride gevşetilmesini gerektirebilir.
+
+### `eptr2` ortam değişkeni adları projeyle uyuşmuyor
+
+`eptr2` kendi dotenv okumasında `EPTR_USERNAME` / `EPTR_PASSWORD` arıyor;
+proje ise `EPIAS_USERNAME` / `EPIAS_PASSWORD` kullanıyor (brief'te,
+`.env.example`'da ve GitHub secret'larında bu adlar geçiyor). Kütüphanenin
+dotenv okuması `use_dotenv=False` ile kapatıldı ve kimlik bilgileri
+`config.py`'deki tek kaynaktan açıkça geçiriliyor.
+
+### TGT önbelleği repo kökünden çıkarıldı (güvenlik)
+
+`eptr2` TGT oturum biletini `tgt_path` dizinine `.eptr2-tgt` olarak yazıyor
+ve bu parametrenin varsayılanı `"."` — yani proje kökü. İlk çalıştırmada
+dosya gerçekten oraya düştü ve `git add -A` ile stage'e girdi; commit'i
+yalnızca pre-commit kancası durdurdu. `detect-private-key` bunu yakalamıyor,
+çünkü TGT bir anahtar formatı değil. Kalıcı çözüm: `tgt_path` git tarafından
+yok sayılan `.cache/` dizinine yönlendirildi ve `.eptr2-tgt` ile `.cache/`
+`.gitignore`'a eklendi. Bilet kısa ömürlü (2 saat) olsa da bir kimlik
+artefaktıdır ve repoya hiç yaklaşmamalı.
+
+### Hava durumu: üç ürün, ikisi sızıntılı
+
+Brief "arşivlenmiş tahmin hava verisi" için Historical Forecast API'yi
+öneriyordu. Dokümanı okunduğunda bu API'nin gün öncesi tahmini **olmadığı**
+ortaya çıktı: her model koşusunun ilk saatleri birbirine eklenerek üretiliyor,
+"gerçek ölçümlerle başlatıldığı için fiili koşulları yakından izliyor" ve
+doküman açıkça "ufka özgü sorular için uygun değildir" diyor. Yani bu ürünle
+kurulan bir feature seti, sızıntıyı önlediğimizi sanırken önlemiyor olurdu.
+
+Doğru araç **Previous Runs API**: `_previous_dayN` ekiyle, dokümanın kendi
+tanımıyla "geçerlilik anından N×24 saat önce tahmin edilen değer".
+
+**Neden gün 2, gün 1 değil?** Tahmin anı D günü 10:00, hedef D+1'in 24 saati.
+`_previous_day1` her geçerlilik anından 24 saat öncesi: D+1 00:00 için D
+00:00 (sorun yok), ama D+1 23:00 için D 23:00 — kesme noktasından **13 saat
+sonra**, yani akşam saatlerinde sızıntı. `_previous_day2` her geçerlilik
+anından 48 saat öncesi, yani en geç D-1 23:00: 24 hedef saatin tamamı için
+kesme noktasından güvenli biçimde önce.
+
+Single Runs API (`run=` ile tam koşu seçimi) metodolojik olarak en kusursuzu
+olurdu ama kapsamı çok kısa (ECMWF IFS HRES Mart 2024'ten, diğerleri Nisan
+2026'dan), bu yüzden kullanılmadı.
+
+**Ölçülen kapsam** (günlük istekle, İstanbul):
+
+| Ürün / değişken | Başlangıç | Not |
+|---|---|---|
+| `archive` (ERA5), dört değişken | 2016-01-01 ve öncesi | 5 gün yayım gecikmesi |
+| `analysis` (stitched), dört değişken | ≥ 2021-01-01 | Dokümanın "~2022" iddiasından erken |
+| `forecast` sıcaklık (`_previous_day2`) | **2021-03-25** | Doküman 2021-03-23 diyordu; gerçek 25'i |
+| `forecast` nem/bulut/radyasyon | **2024-01-21** | 2024-01-20 yarım (12/24) |
+| `forecast` **boşluk** | **2023-12-30 → 2024-01-19** | 21 gün, sıcaklık dahil tamamen boş |
+
+Bu asimetri Kontrol Noktası 1'in temel kararı: sızıntısız dört değişkenli
+hava seti yalnızca 2024-01-21'den itibaren mümkün.
+
+### Open-Meteo istekleri bir gün taşmalı
+
+`timezone=UTC` ile Open-Meteo **UTC gününün** 24 saatini döndürüyor; Türkiye
+yerel günü ise iki UTC gününe yayılıyor (DST döneminde 23 veya 25 saate).
+İlk uygulama bu yüzden kenar saatleri kaybediyordu. İstek her iki yandan bir
+gün genişletiliyor, sonra yerel gün penceresine filtreleniyor.

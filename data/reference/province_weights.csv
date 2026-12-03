@@ -1,0 +1,12 @@
+province,epias_names,weight,national_share_pct,period_start,period_end,accepted_periods,rejected_periods,national_coverage_pct,source_url
+Istanbul,ISTANBUL ASYA|ISTANBUL AVRUPA,0.354003,20.931697,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Izmir,IZMIR,0.113668,6.721024,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Ankara,ANKARA,0.111554,6.596004,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Antalya,ANTALYA,0.075779,4.480723,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Bursa,BURSA,0.070808,4.186802,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Konya,KONYA,0.060693,3.588677,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Kocaeli,KOCAELI,0.056766,3.356485,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Adana,ADANA,0.044977,2.659404,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Mersin,MERSIN,0.040436,2.390894,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Tekirdag,TEKIRDAG,0.039870,2.357440,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
+Gaziantep,GAZIANTEP,0.031447,1.859393,2021-03-01,2022-12-01,22,0,59.128500,https://seffaflik.epias.com.tr/electricity-service/v1/consumption/data/percentage-consumption-info
