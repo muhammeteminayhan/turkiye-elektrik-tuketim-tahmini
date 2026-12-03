@@ -29,6 +29,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from datetime import time as clock_time
 from pathlib import Path
 
 import pandas as pd
@@ -93,6 +94,15 @@ class EpiasSeries:
     #: rejects a future endDate outright with
     #: "(VAL)SEF1116 ... endDate must be in the past".
     publishes_future_days: int = 0
+    #: Hours this series trails real time, when it is published as a rolling
+    #: feed. Measured against the live API, not taken from the docs.
+    publication_lag_hours: float | None = None
+    #: Local wall-clock time on day D at which this series becomes available
+    #: for the whole of day D+1, when it is published as a daily batch
+    #: instead of a rolling feed. Exactly one of this and
+    #: ``publication_lag_hours`` is set, and that choice is what decides
+    #: whether a D+1 value may be a model input.
+    publication_time_local: clock_time | None = None
 
     @property
     def value_columns(self) -> list[str]:
@@ -109,27 +119,38 @@ SERIES: dict[str, EpiasSeries] = {
         columns={"consumption": "consumption_mwh"},
         zero_is_missing=True,
         description="Realised hourly consumption, the target variable.",
+        # Docs say two hours behind; measured at 1.70 h on 2026-12-03
+        # 15:41 local. Kept at 2.0, which is the conservative side.
+        publication_lag_hours=2.0,
     ),
     "load_plan": EpiasSeries(
         name="load_plan",
         call_key="load-plan",
         columns={"lep": "load_plan_mwh"},
         zero_is_missing=True,
-        description="Official day-ahead hourly demand forecast, the benchmark.",
+        description="Official day-ahead hourly demand forecast, the benchmark."
+        " Publication hour not yet measured, so it is treated as a 14:00"
+        " batch like mcp until the first live run observes otherwise.",
         publishes_future_days=1,
+        publication_time_local=clock_time(14, 0),
     ),
     "mcp": EpiasSeries(
         name="mcp",
         call_key="mcp",
         columns={"price": "mcp_try", "priceUsd": "mcp_usd", "priceEur": "mcp_eur"},
-        description="Day-ahead market clearing price (PTF).",
+        description="Day-ahead market clearing price (PTF). EPIAS announces the"
+        " next day's 24 hours at 14:00 local, after the 12:30 bid deadline,"
+        " so a D+1 price is not known at a 10:00 issuance.",
         publishes_future_days=1,
+        publication_time_local=clock_time(14, 0),
     ),
     "smp": EpiasSeries(
         name="smp",
         call_key="smp",
         columns={"systemMarginalPrice": "smp_try"},
         description="Balancing market system marginal price (SMF).",
+        # Measured at 6.70 h on 2026-12-03 15:41 local; rounded up.
+        publication_lag_hours=7.0,
     ),
 }
 

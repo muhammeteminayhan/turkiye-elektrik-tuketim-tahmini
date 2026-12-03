@@ -580,3 +580,105 @@ backtest katmanlarını birbiriyle kıyaslanamaz hale getirir.
 demektir. Lead 1'in D günü 10:00'dan sonra çalışan koşuları içerip
 içermediği ölçülecek; içermiyorsa lead 1'e geçilir, pencere bir gün uzar ve
 tahmin doğruluğu artar. Ölçülmeden değiştirilmeyecek.
+
+## Faz 4 — sızıntı kapısı kararları
+
+### Gün öncesi piyasası takvimi kaynaklandı, 10:00 yayın saati doğrulandı
+
+EPİAŞ'ın GÖP süreç sayfaları (TR ve EN, dördü birbiriyle tutarlı):
+
+| aşama | saat |
+|---|---|
+| son teklif verme | **12:30** |
+| teminat kontrolü ve doğrulama | 12:30–13:00 |
+| optimizasyon / eşleştirme | 13:00–13:30 |
+| onaylanmış miktarların bildirimi | 13:30 |
+| itiraz penceresi | 13:30–13:50 |
+| itirazların değerlendirilmesi | 13:50–14:00 |
+| **nihai fiyat ve eşleşmelerin ilanı** | **14:00** |
+
+Yayın saatimiz 10:00, teklif kesiminden **2,5 saat önce** — yani tahmin,
+katılımcının teklifini hazırlarken gerçekten kullanabileceği bir zamanda
+üretiliyor. Brief'in istediği gerekçe bu.
+
+Dürüst uyarı: bu sayfaların hepsi **11.03.2016 tarihli**. Dört sayfanın
+birbirini doğrulaması bir miktar güven veriyor ama güncel mevzuatla
+doğrulanmadı. Saatler değişmişse yayın saati yeniden değerlendirilmeli.
+
+### Ölçülen yayın gecikmeleri
+
+2026-12-03 15:41 yerel saatte canlı API'ye karşı ölçüldü:
+
+| seri | ölçülen gecikme | config değeri | not |
+|---|---|---|---|
+| `consumption` | +1,70 saat | **2,0** | EPİAŞ dokümanı "2 saat" diyor; ihtiyatlı taraf seçildi |
+| `smp` | +6,70 saat | **7,0** | yukarı yuvarlandı |
+| `mcp` | D+1 mevcut | 14:00 partisi | ölçüm 14:00'ten sonra yapıldı, bu yüzden kaynaklı takvim esas alındı |
+| `load_plan` | D+1 mevcut | 14:00 partisi | yayın saati **ölçülmedi**, ihtiyatlı olarak mcp gibi varsayıldı |
+
+`mcp` için karar ölçümden değil kaynaktan geliyor: EPİAŞ ertesi günün 24
+saatini **14:00'te** ilan ediyor, dolayısıyla D+1 fiyatı 10:00'da yoktur ve
+model girdisi olamaz — talep ile korelasyonu ne kadar cazip olursa olsun.
+
+`load_plan`'ın yayın saati ölçülmeyi bekliyor. Üretim koşusu zaten 09:17
+yerel saatte çalışacak; ilk canlı koşu D+1 planının o saatte var olup
+olmadığını kendiliğinden gösterecek ve kayda geçecek.
+
+### Ölçülen tehlike: "arşiv" API'si gelecek saatleri döndürüyor
+
+2026-12-03 12:43 UTC'de ölçüldü: Open-Meteo'nun **archive** API'si aynı günün
+23:00 UTC saati için dolu sıcaklık döndürdü — on saat ileriyi. Aynısı
+`analysis` için de geçerli. Yani bu ürünler son günler için yeniden-analiz
+değil model çıktısı veriyor.
+
+Bu, kapının neden gerekli olduğunun kanıtı: **bir API'nin aralığı neyi
+yanıtlayacağını söyler, neyin bilinebilir olduğunu söylemez.** Kapı her iki
+hava "gerçekleşme" kaynağını yayın anına kelepçeliyor (`RollingFeed(0.0)`),
+API ne döndürürse döndürsün.
+
+Not edilmesi gereken bir yan etki: backtest'te gecikmeli `archive` değerleri
+yerleşmiş yeniden-analiz, üretimde ise taze model çıktısı olacak. Bu bir
+eğitim/servis sapması. Sıcaklık için küçük olması beklenir ama ölçülmedi.
+Materyal çıkarsa tutarlılığı koruyan seçenek gecikmeli hava için de
+`analysis` kullanmak (o da model ürünü, iki tarafta da aynı).
+
+### `weather_lead_days = 2` ihtiyat değil, zorunluluk
+
+Faz 4'te ölçülecek diye bıraktığım soru kapının kendisi tarafından yanıtlandı.
+`_previous_dayN`, bir `t` anı için ancak `t − N gün`'den itibaren vardır.
+Hedef günün son saati D+1 20:00 UTC; onun bir-gün-önce tahmini D günü 20:00
+UTC'de doğuyor, yani 07:00 UTC yayın anından **on üç saat sonra**.
+
+Ölçüm:
+
+| lead | hedef günün kaç saati mevcut |
+|---|---|
+| 1 | **11 / 24** |
+| 2 | 24 / 24 |
+| 3 | 24 / 24 |
+
+Yani lead 1 ile hedef günün yarısı yoktur; eksiği doldurmak sızıntı olurdu.
+Lead 2'ye geçmek pencereyi kısaltmıyor, doğru olanı yapıyor. Test ile
+sabitlendi (`tests/test_cutoff.py`).
+
+### Kapının tasarımı: üç yayın biçimi
+
+Her özellik tek bir modülden geçiyor. Gerekçe: gün-öncesi yük modelini
+kazara mükemmel göstermek kolaydır ve bunun hemen her yolu henüz var olmayan
+bir sayıyı kullanmanın bir türevidir. Kontrolü özellik koduna dağıtmak, her
+yeni özelliği yeni bir hata şansına çevirir.
+
+- `RollingFeed(lag_hours)` — sürekli yayın, ölçülmüş gecikmeyle: tüketim,
+  SMF, hava gerçekleşmeleri.
+- `DailyBatch(publication_time_local)` — D+1'in tamamı D gününde tek bir
+  yerel saatte iniyor: PTF, yük planı.
+- `FixedLeadForecast(lead_days)` — bilinen önceden üretilmiş tahmin. **Hedef
+  gün özelliği yalnızca bu biçimden gelebilir.**
+
+Yayın davranışını bildirmeyen bir seri eklenirse kapı `ValueError` ile
+patlıyor; sessizce izin veren bir varsayılana düşmüyor.
+
+Zorunlu test: 100 rastgele yayın gününde (2016–2026, DST günü dâhil) hiçbir
+gerçekleşme kaynağının hedef günün tek bir saatini bile göremediği
+doğrulanıyor; aynı şekilde `weather_forecast`'ın her saati gördüğü de — kapı
+fazla sıkı olup tek meşru kaynağı kullanılamaz hale getirmesin diye.

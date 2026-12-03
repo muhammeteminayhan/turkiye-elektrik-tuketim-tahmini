@@ -166,9 +166,14 @@ class Settings(BaseSettings):
     # historical backfill inside it; a daily run asks for three days and
     # is nowhere near the limit either way.
     openmeteo_min_interval_s: float = Field(default=6.0, ge=0.0)
-    #: Fixed forecast lead used for the leakage-free weather product. Day 2
-    #: means "predicted 48 hours before valid time", which is before the
-    #: 10:00 cutoff for every hour of D+1; day 1 would leak the late hours.
+    #: Fixed forecast lead used for the leakage-free weather product.
+    #:
+    #: Day 2 is required, not merely cautious. ``_previous_dayN`` for an hour
+    #: ``t`` exists only from ``t - N days``. The last hour of D+1 is 20:00
+    #: UTC on D+1, so its one-day-ahead forecast appears at 20:00 UTC on D --
+    #: thirteen hours after a 07:00 UTC issuance. Lead 1 therefore covers
+    #: just 11 of the 24 target hours, and filling the rest from it would be
+    #: leakage; lead 2 covers all 24. Pinned by a test in tests/test_cutoff.
     weather_lead_days: int = Field(default=2, ge=1, le=7)
     #: Variables the leakage-free product supplies for the *target* day.
     #:
