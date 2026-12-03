@@ -170,6 +170,25 @@ class Settings(BaseSettings):
     #: means "predicted 48 hours before valid time", which is before the
     #: 10:00 cutoff for every hour of D+1; day 1 would leak the late hours.
     weather_lead_days: int = Field(default=2, ge=1, le=7)
+    #: Variables the leakage-free product supplies for the *target* day.
+    #:
+    #: Measured, and the reason this is not all four: the previous-runs
+    #: product carries temperature from 2021-03-25 but humidity, cloud cover
+    #: and radiation only from 2024-01-20. Taking all four would cut the
+    #: honest history to 22 months and leave the first training window under
+    #: a year. Temperature alone buys 5.7 years, and it is the dominant
+    #: driver anyway (CDD correlates +0.58 with summer load while HDD manages
+    #: +0.07 even within winter).
+    #:
+    #: The leakage constraint binds only here. Weather for days at or before
+    #: D is already observed when the forecast is issued, so lagged weather
+    #: features draw on the archive across the full record; see
+    #: WEATHER_HOURLY_VARIABLES.
+    forecast_weather_variables: tuple[str, ...] = ("temperature_2m",)
+    #: Earliest issuance day the leakage-free model can serve, set by the
+    #: start of target-day temperature coverage (2021-03-25) rounded to the
+    #: next month boundary.
+    model_start_date: date = date(2021, 4, 1)
 
     # -- leakage control ---------------------------------------------------- #
     #: Local wall-clock time on day D at which the D+1 forecast is issued.
@@ -190,6 +209,11 @@ class Settings(BaseSettings):
     # -- backtest ----------------------------------------------------------- #
     #: First day of the out-of-sample test window. Everything strictly before
     #: it is only ever used for training.
+    #: Approved at checkpoint 1: gives 3.9 years and about 1,433 issuance
+    #: days out of sample, on a first training window of 21 months. The
+    #: pandemic regime therefore never appears in test data, while the 2023
+    #: earthquake break deliberately does -- adapting to a permanent level
+    #: shift is something the backtest should have to show.
     backtest_start_date: date = date(2023, 1, 1)
     backtest_end_date: date | None = None
 

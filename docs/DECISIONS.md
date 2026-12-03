@@ -512,3 +512,71 @@ Not: `data/reference/province_weights.csv` ve `holidays_tr.csv` bu kapsamda
 değil — ikisi de ham veri değil, bizim ürettiğimiz türetilmiş referans
 tablolar (ağırlıklar ölçülmüş paylardan hesaplandı, takvim kaynaklı
 tarihlerden derlendi).
+
+## Kontrol noktası 1 — eğitim ve test pencereleri (onaylandı)
+
+Tüm sayılar `reports/data_quality.json`'dan (commit `23f5c06`).
+
+### Ölçülen kısıt
+
+Üç hava ürününün hepsi 2016–2026 aralığını kabul ediyor ve satır döndürüyor,
+ama **kabul edilen aralık ile dolu aralık aynı şey değil**. Sızıntısız olan
+tek ürün `forecast` (previous-runs, `_previous_day2`) ve doluluk şöyle:
+
+| yıl | archive | analysis | forecast: sıcaklık | forecast: diğer 3 |
+|---|---|---|---|---|
+| 2016 | %100 | %0 | %0 | %0 |
+| 2017–2020 | %100 | %100 | %0 | %0 |
+| 2021 | %100 | %100 | **%77,2** | %0 |
+| 2022 | %100 | %100 | %100 | %0 |
+| 2023 | %100 | %100 | %99,5 | %0 |
+| 2024 | %100 | %100 | %94,6 | **%94,6** |
+| 2025–2026 | %100 | %100 | %100 | %100 |
+
+- sıcaklık: 2021-03-25'ten itibaren
+- nem / bulut / radyasyon: 2024-01-20'den itibaren
+- tek iç boşluk: **2023-12-31 … 2024-01-19 (20 gün)**, sıcaklık tamamen yok
+
+### Pencereyi uzatan ayrım
+
+Sızıntı kısıtı yalnızca **hedef günün** havasına bağlı. D günü 10:00'da D+1
+tahmin edilirken D ve öncesinin gerçekleşen havası zaten gözlenmiş durumda;
+dolayısıyla gecikmeli hava özellikleri `archive`'dan tüm kayıt boyunca
+çekilebilir ve bu sızıntı değildir. Bağlayıcı sınır sadece hedef gün
+özelliğinde.
+
+Bu yüzden yük gecikmeleri, takvim ve gecikmeli hava 2016'dan kullanılabilir.
+
+### Karar
+
+| Ayar | Değer | Gerekçe |
+|---|---|---|
+| `forecast_weather_variables` | `("temperature_2m",)` | Dört değişken alınsa dürüst geçmiş 22,5 aya düşer ve ilk eğitim penceresi bir yılın altında kalır. Sıcaklık 5,7 yıl veriyor ve zaten baskın sürücü (CDD yazın +0,58; HDD kışta bile +0,07). |
+| `model_start_date` | 2021-04-01 | Hedef gün sıcaklık kapsamının başlangıcı (2021-03-25), ay sınırına yuvarlandı. |
+| `backtest_start_date` | 2023-01-01 | 3,9 yıl / ~1.433 yayın günü test, 21 aylık ilk eğitim penceresi. |
+| `WEATHER_HOURLY_VARIABLES` | dört değişken | Gecikmeli hava için, `archive`'dan, 2016'dan itibaren. |
+
+Melez seçenek (sıcaklık 2021'den, diğerleri 2024'ten NaN'lı) reddedildi:
+LightGBM NaN'ı işleyebilir ama 2024-01-20'de özellik kümesinin değişmesi
+backtest katmanlarını birbiriyle kıyaslanamaz hale getirir.
+
+### Soru olarak getirilmeyen, karara bağlanan noktalar
+
+- **20 günlük sıcaklık boşluğu (2023-12-31…2024-01-19).** O yayın günleri
+  sızıntısız model için atlanacak ve raporda sayılacak (1.433 test gününün
+  %1,4'ü). `archive`'a düşmek sızıntı olurdu, yani seçenek değil.
+- **2026-05-12 `load_plan` boşluğu.** EPİAŞ'ta resmi tahmin yok, doğrulandı.
+  O gün **yalnızca resmi tahmin kıyasından** (skill score vs official)
+  çıkarılacak; modelin kendi metrikleri için kullanılabilir. Sessiz bir
+  `join` ya düşürür ya hizalamayı kaydırır, bu yüzden açıkça ele alınacak.
+- **Pandemi test verisine girmiyor**, deprem kırılması ise test içinde
+  kalıyor. İkincisi kasıtlı: kalıcı seviye kaymasına uyum backtest'in
+  göstermesi gereken bir şey (bkz. ADR 0001).
+
+### Faz 4'te ölçülecek, şimdi varsayılan bırakılan
+
+`weather_lead_days = 2` şu an güvenli tarafta: "geçerlilik anından 48 saat
+önce tahmin edildi" demek, D+1'in her saati için 10:00 kesiminden önce
+demektir. Lead 1'in D günü 10:00'dan sonra çalışan koşuları içerip
+içermediği ölçülecek; içermiyorsa lead 1'e geçilir, pencere bir gün uzar ve
+tahmin doğruluğu artar. Ölçülmeden değiştirilmeyecek.
