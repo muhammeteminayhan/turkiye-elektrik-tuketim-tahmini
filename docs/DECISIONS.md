@@ -392,3 +392,87 @@ yazılıyor; `(ts_utc, province)` üzerinde birleştiği için yarım kalan çek
 tekrarlanmıyor, kaldığı yerden sürüyor. Arşiv ürünü bu düzeltmeden sonra
 571.560 satır olarak tamamlandı (2016-01-01…2026-12-03, 66 istek, tek 429
 yok).
+
+## Faz 3 sonu — veri doğrulama bulguları
+
+Bu bölümdeki sayıların tamamı `reports/data_quality.json` ve depodaki veriden
+ölçüldü.
+
+### EPİAŞ verisi beklenenden temiz çıktı
+
+Dört seri de 2016-01-01'den bugüne kesintisiz; eksiklik oranları %0,03'ün
+altında. Tüketimde 95.749 satırda **tek** boş değer var ve o da anlamlı:
+2016-03-27 00:00 UTC, yani DST geçiş gününde EPİAŞ'ın 0,00 MWh olarak
+döndürdüğü saat. `zero_is_missing` kuralı onu sessizce gerçek sıfır saymak
+yerine NaN'a çevirmiş — kuralın varlık sebebi tam buydu.
+
+Pencere boyunca **tek düzensiz yerel gün** 2016-03-27 (23 saat) ve depodaki
+satır sayısı da 23. Türkiye Eylül 2016'dan itibaren kalıcı UTC+3'e geçtiği
+için sonbahar geri dönüşü hiç yaşanmadı; bu yüzden 11 yılda tek geçiş günü
+var ve doğru işlenmiş durumda.
+
+Fiyatlardaki sıfırlar gerçek: MCP'de 656 saat (%0,685), SMP'de 2.590 saat
+(%2,705). Yıllara dağılımı (2026'da MCP için 413 saat) yenilenebilir payının
+artışıyla tutarlı. Bunlar eksik veri değil, bu yüzden fiyat serilerinde
+`zero_is_missing` kapalı.
+
+### EPİAŞ'ta 2026-05-12 için resmi tahmin yok
+
+`load_plan`'daki tek boşluk 24 saatin tamamını kapsıyor: 2026-05-12. Bunun
+çekim hatası olup olmadığı doğrulandı — 2026-05-10..14 için taze bir istek
+96 satır döndürüyor ve 10, 11, 13, 14 Mayıs'ı veriyor, 12 Mayıs'ı hiç
+vermiyor. Yani **EPİAŞ yayın boşluğu**, bizim tarafta kayıp değil.
+
+Sonucu: o gün için resmi tahmin kıyası (skill score vs official) yapılamaz.
+Bu günün karşılaştırmadan açıkça çıkarılması gerekiyor; sessiz bir `join`
+onu ya düşürür ya da daha kötüsü hizalamayı kaydırır. Modelin kendi
+metrikleri için gün kullanılabilir durumda.
+
+### Hava–yük bütünleşmesi doğrulandı
+
+11 ilin ağırlıklı ulusal sıcaklığı (ağırlıklar toplamı 1,000001) tüketimle
+birleştirildiğinde beklenen **U biçimli** ilişki çıkıyor:
+
+| Ortalama günlük sıcaklık | Ortalama günlük yük (MWh) | Gün |
+|---|---|---|
+| −10…0 °C | 855.326 | 25 |
+| 0…5 °C | 886.029 | 222 |
+| 5…10 °C | 867.926 | 786 |
+| 10…15 °C | 820.644 | 836 |
+| **15…20 °C** | **798.239** | 728 |
+| 20…25 °C | 848.160 | 707 |
+| 25…30 °C | 978.659 | 680 |
+| 30…40 °C | 1.213.395 | 6 |
+
+Minimum 15–20 °C bandında; iki yöne de tırmanıyor. Ağırlıklar ve birleştirme
+uçtan uca çalışıyor.
+
+### Ölçülmüş bulgu: soğutma yükü sürüyor, ısınma sürmüyor
+
+Derece-saat korelasyonları simetrik değil ve bu özellik tasarımını doğrudan
+etkiliyor:
+
+- **CDD–yük:** tüm veride +0,465; yalnız yaz aylarında (Haz-Tem-Ağu) **+0,579**.
+  Yıl içi değerler 2023'ten itibaren +0,63…+0,70'e çıkıyor.
+- **HDD–yük:** tüm veride **−0,061**. Bu bir eğilim karıştırması değil: her
+  yıl ayrı hesaplandığında da −0,22…+0,11 arasında geziniyor ve yalnız kış
+  aylarına (Ara-Oca-Şub) indirgendiğinde bile sadece **+0,072**.
+
+Yani kış seviyesi yüksek olmasına rağmen (886k vs 798k MWh) kış *içindeki*
+sıcaklık değişimi elektrik yükünü pek oynatmıyor. Kış/ilkbahar seviye farkı
+sıcaklıktan çok mevsimsellikten ve gün uzunluğundan geliyor gibi görünüyor.
+
+**Yorum (hipotez, ölçüm değil):** Türkiye'de ısınma ağırlıklı olarak doğal
+gaz ile yapıldığı için soğuk hava elektrik değil gaz talebini sürüyor;
+soğutma ise elektrikli. Bu açıklama doğrulanmadı, yalnızca ölçümle uyumlu.
+
+**Faz 4 için sonuçları:**
+
+1. HDD, CDD'nin simetriği olarak ele alınmayacak. Doğrusal bir ısınma
+   katsayısı neredeyse hiçbir şey açıklamıyor.
+2. Sıcaklık yanıtı doğrusal olmayan biçimde modellenecek; LightGBM'in kendi
+   bölmeleri bunu bulabilir, ama HDD/CDD'yi "doğrulanmış güçlü sürücü" diye
+   sunmak yanlış olur. HDD korunacak (ağaç modeli doğrusal olmayan yapı
+   bulabilir) ama katkısı Faz 5'te ölçülecek.
+3. Gün uzunluğu / mevsimsellik özellikleri gerekli: kış seviyesini sıcaklık
+   açıklamıyor, o hâlde başka bir şey açıklıyor.
