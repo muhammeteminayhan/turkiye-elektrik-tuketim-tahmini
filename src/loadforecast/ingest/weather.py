@@ -46,7 +46,7 @@ import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -58,6 +58,7 @@ from loadforecast.config import (
     HDD_BASE_C,
     PATHS,
     PROVINCES,
+    UTC,
     WEATHER_HOURLY_VARIABLES,
     Province,
     Settings,
@@ -67,6 +68,25 @@ from loadforecast.ingest.storage import TS_COLUMN, missing_ranges, stored_local_
 from loadforecast.timeutils import local_day_bounds_utc
 
 logger = logging.getLogger(__name__)
+
+
+class OpenMeteoRequestError(RuntimeError):
+    """A request Open-Meteo rejected on its merits, so retrying cannot help."""
+
+
+class OpenMeteoRateLimitError(RuntimeError):
+    """The request was fine but arrived too fast; waiting fixes it."""
+
+
+#: 4xx codes that describe timing rather than a malformed request. Everything
+#: else in the 4xx range is a verdict on the request itself.
+RETRYABLE_STATUS: frozenset[int] = frozenset({408, 429})
+
+
+#: Open-Meteo answers a bad request with ``{"error": true, "reason": "..."}``.
+#: The reason names the offending parameter and its allowed range, which is
+#: the one thing worth keeping out of the response.
+_REASON_KEY = "reason"
 
 PROVINCE_COLUMN = "province"
 WEATHER_KEY_COLUMNS = (TS_COLUMN, PROVINCE_COLUMN)
@@ -84,6 +104,15 @@ class WeatherSource:
     url: str
     leakage_free: bool
     description: str
+    #: Whether the product accepts an ``end_date`` after today. Measured, not
+    #: assumed: the archive answers 400 with "out of allowed range from
+    #: 1940-01-01 to <today>", while both forecast products serve future days.
+    accepts_future_end_date: bool
+    #: First date the product serves, read from that same 400 message. The two
+    #: forecast products begin exactly at 2016-01-01, which is also this
+    #: project's data start, so the local-day padding would ask for a day they
+    #: do not have.
+    earliest_date: date
 
 
 SOURCES: dict[str, WeatherSource] = {
@@ -92,18 +121,24 @@ SOURCES: dict[str, WeatherSource] = {
         url="https://archive-api.open-meteo.com/v1/archive",
         leakage_free=False,
         description="ERA5 reanalysis actuals; comparison upper bound only.",
+        accepts_future_end_date=False,
+        earliest_date=date(1940, 1, 1),
     ),
     "analysis": WeatherSource(
         name="analysis",
         url="https://historical-forecast-api.open-meteo.com/v1/forecast",
         leakage_free=False,
         description="Stitched first hours of each run; near-actual, not day-ahead.",
+        accepts_future_end_date=True,
+        earliest_date=date(2016, 1, 1),
     ),
     "forecast": WeatherSource(
         name="forecast",
         url="https://previous-runs-api.open-meteo.com/v1/forecast",
         leakage_free=True,
         description="Fixed lead time via _previous_dayN; the honest forecast input.",
+        accepts_future_end_date=True,
+        earliest_date=date(2016, 1, 1),
     ),
 }
 
@@ -142,22 +177,71 @@ class OpenMeteoClient:
             time.sleep(gap)
 
     def get_hourly(self, url: str, params: dict[str, object]) -> dict[str, list]:
-        """One hourly request, returning the ``hourly`` block of the payload."""
+        """One hourly request, returning the ``hourly`` block of the payload.
+
+        Most 4xx answers mean the request itself is wrong -- an out-of-range
+        date, an unknown variable -- so they raise ``OpenMeteoRequestError``
+        and are never retried: spending five backoff attempts on a verdict
+        that will not change only hides the API's own explanation. The
+        exceptions are 408 and 429, which describe timing rather than the
+        request, and are retried with a backoff long enough to outlast a
+        minutely budget.
+        """
         for attempt in Retrying(
-            stop=stop_after_attempt(self._settings.openmeteo_max_retries),
-            wait=wait_exponential(multiplier=1, min=2, max=60),
-            retry=retry_if_exception_type((httpx.HTTPError, httpx.HTTPStatusError)),
+            stop=stop_after_attempt(max(self._settings.openmeteo_max_retries, 8)),
+            # A minutely budget resets within a minute, so the backoff has to
+            # be able to outlast one: 5s, 10s, 20s ... up to two minutes.
+            wait=wait_exponential(multiplier=2, min=5, max=120),
+            retry=retry_if_exception_type((httpx.HTTPError, OpenMeteoRateLimitError)),
             reraise=True,
         ):
             with attempt:
                 self._throttle()
                 try:
                     response = self._http.get(url, params=params)
+                    status = response.status_code
+                    if status in RETRYABLE_STATUS:
+                        raise OpenMeteoRateLimitError(f"{status} {_describe_rejection(response)}")
+                    if 400 <= status < 500:
+                        raise OpenMeteoRequestError(f"{status} {_describe_rejection(response)}")
                     response.raise_for_status()
                 finally:
                     self._last_call_at = time.monotonic()
         payload = response.json()
         return payload.get("hourly") or {}
+
+
+def _describe_rejection(response: httpx.Response) -> str:
+    """The API's own explanation for a rejected request, if it gave one."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return response.text[:200].strip() or "no reason given"
+    reason = payload.get(_REASON_KEY) if isinstance(payload, dict) else None
+    return str(reason) if reason else "no reason given"
+
+
+def _clamp_end_date(requested: date, source: WeatherSource) -> date:
+    """Hold ``end_date`` inside the window the product will serve.
+
+    The local-day padding pushes the final chunk one day past ``end``, which
+    the archive rejects outright. Clamping in UTC rather than Istanbul time is
+    deliberate: an Istanbul date can be a day ahead of the UTC one for three
+    hours each night, and that is exactly when the clamp would stop working.
+    """
+    if source.accepts_future_end_date:
+        return requested
+    return min(requested, datetime.now(UTC).date())
+
+
+def _clamp_start_date(requested: date, source: WeatherSource) -> date:
+    """Hold ``start_date`` inside the window the product will serve.
+
+    Costs the first local day its leading UTC hours when the range starts on
+    the product's own first date; the quality report measures that rather than
+    hiding it.
+    """
+    return max(requested, source.earliest_date)
 
 
 def _chunk_frame(
@@ -174,13 +258,15 @@ def _chunk_frame(
     # a Turkish local day straddles two UTC days (and 23 or 25 of them during
     # the DST era). Pad the request by a day on each side so the local-day
     # filter below never clips an edge hour.
+    request_start = _clamp_start_date(start - timedelta(days=1), source)
+    request_end = _clamp_end_date(end + timedelta(days=1), source)
     hourly = client.get_hourly(
         source.url,
         {
             "latitude": province.latitude,
             "longitude": province.longitude,
-            "start_date": (start - timedelta(days=1)).isoformat(),
-            "end_date": (end + timedelta(days=1)).isoformat(),
+            "start_date": request_start.isoformat(),
+            "end_date": request_end.isoformat(),
             "hourly": ",".join(mapping),
             "timezone": "UTC",
         },
@@ -197,7 +283,10 @@ def _chunk_frame(
         }
     )
     for api_name, canonical in mapping.items():
-        frame[canonical] = pd.to_numeric(pd.Series(hourly.get(api_name) or [None] * len(times)))
+        values = pd.Series(hourly.get(api_name) or [None] * len(times))
+        # Humidity and cloud cover arrive as integer percentages; store every
+        # variable as float64 so the parquet dtype does not vary by variable.
+        frame[canonical] = pd.to_numeric(values, errors="coerce").astype("float64")
 
     lower, _ = local_day_bounds_utc(start)
     _, upper = local_day_bounds_utc(end)
@@ -248,8 +337,13 @@ def ingest_weather(
     }
 
     try:
-        collected: list[pd.DataFrame] = []
+        # Written per chunk, not once at the end: a chunk is 11 provinces of
+        # requests, and losing every earlier chunk because the last one was
+        # rejected is a long re-download for nothing. Each write merges on
+        # (ts_utc, province), so partial progress is resumable rather than
+        # duplicated.
         for chunk_start, chunk_end in chunks:
+            collected: list[pd.DataFrame] = []
             for province in provinces:
                 frame = _chunk_frame(
                     client, source, province, chunk_start, chunk_end, settings.weather_lead_days
@@ -257,17 +351,22 @@ def ingest_weather(
                 summary["requests"] = int(summary["requests"]) + 1
                 if not frame.empty:
                     collected.append(frame)
+            if not collected:
+                logger.info(
+                    "weather/%s %s..%s: no rows returned", source.name, chunk_start, chunk_end
+                )
+                continue
+            merged = pd.concat(collected, ignore_index=True)
+            summary["rows"] = int(summary["rows"]) + len(merged)
+            write_series(merged, root, series_name, key_columns=WEATHER_KEY_COLUMNS)
             logger.info(
-                "weather/%s %s..%s: %d provinces fetched",
+                "weather/%s %s..%s: %d provinces, %d rows written",
                 source.name,
                 chunk_start,
                 chunk_end,
                 len(provinces),
+                len(merged),
             )
-        if collected:
-            merged = pd.concat(collected, ignore_index=True)
-            summary["rows"] = len(merged)
-            write_series(merged, root, series_name, key_columns=WEATHER_KEY_COLUMNS)
     finally:
         if owns_client:
             client.close()

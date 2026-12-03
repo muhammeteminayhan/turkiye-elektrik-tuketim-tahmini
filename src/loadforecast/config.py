@@ -159,7 +159,13 @@ class Settings(BaseSettings):
     #: Days per Open-Meteo request. One year keeps the response a few MB.
     openmeteo_chunk_days: int = Field(default=365, ge=1, le=366)
     #: Minimum delay between consecutive Open-Meteo calls, in seconds.
-    openmeteo_min_interval_s: float = Field(default=0.25, ge=0.0)
+    # Open-Meteo bills a *weighted* call: roughly days x variables / 24.
+    # A 366-day, 4-variable hourly request is about 61 units, so the 11
+    # provinces of one yearly chunk are ~670 units -- past the 600/minute
+    # free-tier budget on their own. Pacing at six seconds keeps a
+    # historical backfill inside it; a daily run asks for three days and
+    # is nowhere near the limit either way.
+    openmeteo_min_interval_s: float = Field(default=6.0, ge=0.0)
     #: Fixed forecast lead used for the leakage-free weather product. Day 2
     #: means "predicted 48 hours before valid time", which is before the
     #: 10:00 cutoff for every hour of D+1; day 1 would leak the late hours.

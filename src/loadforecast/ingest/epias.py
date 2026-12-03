@@ -24,16 +24,17 @@ and against live responses, not taken from memory:
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 from tenacity import Retrying, retry_if_exception, stop_after_attempt, wait_exponential
 
-from loadforecast.config import PATHS, Settings, get_settings
+from loadforecast.config import ISTANBUL, PATHS, Settings, get_settings
 from loadforecast.ingest.storage import TS_COLUMN, missing_ranges, stored_local_dates, write_series
 from loadforecast.timeutils import local_day_bounds_utc, parse_epias_timestamps
 
@@ -52,6 +53,32 @@ class EpiasCredentialsError(RuntimeError):
     """Raised when EPIAS_USERNAME / EPIAS_PASSWORD are not configured."""
 
 
+class EpiasRequestError(RuntimeError):
+    """An EPIAS call failed, with the account identifiers stripped out."""
+
+
+#: Fields EPIAS echoes back inside error bodies that identify the account or
+#: the machine. A 400 response carries the account e-mail address in
+#: ``userName`` and the caller's address in ``clientIp``.
+SENSITIVE_ERROR_KEYS = ("userName", "clientIp", "hostName")
+
+
+def sanitize_error(message: str) -> str:
+    """Redact account identifiers from an EPIAS error body.
+
+    The daily workflow runs in a public repository, so an unhandled traceback
+    would publish the account's e-mail address and IP in the build log. They
+    are removed at the boundary rather than trusting that nobody reads it.
+    """
+    for key in SENSITIVE_ERROR_KEYS:
+        message = re.sub(
+            rf'"{key}"\s*:\s*"[^"]*"',
+            f'"{key}":"<redacted>"',
+            message,
+        )
+    return message
+
+
 @dataclass(frozen=True, slots=True)
 class EpiasSeries:
     """One EPIAS series and how its raw columns map to canonical names."""
@@ -61,6 +88,11 @@ class EpiasSeries:
     columns: Mapping[str, str]
     zero_is_missing: bool = False
     description: str = ""
+    #: How many days beyond today this series may legitimately be requested
+    #: for. Measured, not assumed: load-plan and mcp publish D+1, while smp
+    #: rejects a future endDate outright with
+    #: "(VAL)SEF1116 ... endDate must be in the past".
+    publishes_future_days: int = 0
 
     @property
     def value_columns(self) -> list[str]:
@@ -84,12 +116,14 @@ SERIES: dict[str, EpiasSeries] = {
         columns={"lep": "load_plan_mwh"},
         zero_is_missing=True,
         description="Official day-ahead hourly demand forecast, the benchmark.",
+        publishes_future_days=1,
     ),
     "mcp": EpiasSeries(
         name="mcp",
         call_key="mcp",
         columns={"price": "mcp_try", "priceUsd": "mcp_usd", "priceEur": "mcp_eur"},
         description="Day-ahead market clearing price (PTF).",
+        publishes_future_days=1,
     ),
     "smp": EpiasSeries(
         name="smp",
@@ -193,6 +227,10 @@ class EpiasClient:
                 self._throttle()
                 try:
                     raw = client.call(call_key, **params)
+                except Exception as exc:
+                    # `from None` matters: chaining would print the original
+                    # message, which is the thing being redacted.
+                    raise EpiasRequestError(sanitize_error(str(exc))) from None
                 finally:
                     self._last_call_at = time.monotonic()
         return raw if isinstance(raw, pd.DataFrame) else pd.DataFrame()
@@ -274,10 +312,18 @@ def ingest_series(
         return result
 
     collected: list[pd.DataFrame] = []
+    # Turkish local today, not the runner's: CI runs in UTC, where the
+    # calendar date can differ from Turkey's for three hours a day.
+    today_local = datetime.now(ISTANBUL).date()
+    latest_requestable = today_local + timedelta(days=series.publishes_future_days)
     for chunk_start, chunk_end in chunks:
-        # Request one extra day: rt-cons dropped the final day on DST-era
-        # ranges. normalize() trims the response back to the requested days.
-        raw = client.fetch(series.call_key, chunk_start, chunk_end + timedelta(days=1))
+        # Request one extra day, because rt-cons dropped the final day on
+        # DST-era ranges; normalize() trims the response back to the requested
+        # days. The pad is clamped to what the series actually publishes: smp
+        # rejects any future endDate.
+        request_end = min(chunk_end + timedelta(days=1), latest_requestable)
+        request_end = max(request_end, chunk_start)
+        raw = client.fetch(series.call_key, chunk_start, request_end)
         frame, duplicates, zeros = normalize(raw, series, chunk_start, chunk_end)
         result.chunks += 1
         result.rows_fetched += len(raw)
