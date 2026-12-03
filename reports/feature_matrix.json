@@ -1,0 +1,123 @@
+{
+  "generated_at": "2026-12-03T15:42:30+00:00",
+  "window": {
+    "model_start_date": "2021-04-01",
+    "backtest_start_date": "2023-01-01",
+    "first_issue_date": "2021-04-01",
+    "last_issue_date": "2026-12-02",
+    "weather_lead_days": 2,
+    "issuance_time_local": "10:00:00"
+  },
+  "issuances": {
+    "requested": 2072,
+    "served": 2050,
+    "skipped": 22,
+    "served_pct": 98.94
+  },
+  "skipped": {
+    "count": 22,
+    "first": "2023-12-29",
+    "last": "2024-01-19",
+    "contiguous": true,
+    "dates": [
+      "2023-12-29",
+      "2023-12-30",
+      "2023-12-31",
+      "2024-01-01",
+      "2024-01-02",
+      "2024-01-03",
+      "2024-01-04",
+      "2024-01-05",
+      "2024-01-06",
+      "2024-01-07",
+      "2024-01-08",
+      "2024-01-09",
+      "2024-01-10",
+      "2024-01-11",
+      "2024-01-12",
+      "2024-01-13",
+      "2024-01-14",
+      "2024-01-15",
+      "2024-01-16",
+      "2024-01-17",
+      "2024-01-18",
+      "2024-01-19"
+    ],
+    "reasons": {
+      "missing leakage-free temperature": 22
+    }
+  },
+  "rows": {
+    "total": 49200,
+    "hours_per_day": [
+      24
+    ]
+  },
+  "features": {
+    "count": 42,
+    "names": [
+      "hour_local",
+      "day_of_week",
+      "month",
+      "is_weekend",
+      "hour_sin",
+      "hour_cos",
+      "doy_sin",
+      "doy_cos",
+      "is_holiday",
+      "is_half_day",
+      "block_length",
+      "position_in_block",
+      "days_to_holiday",
+      "days_from_holiday",
+      "is_ramadan",
+      "holiday_type",
+      "is_pandemic",
+      "is_full_lockdown",
+      "is_post_earthquake",
+      "earthquake_acute",
+      "day_hour_count",
+      "load_lag_2d",
+      "load_lag_3d",
+      "load_lag_4d",
+      "load_lag_7d",
+      "load_lag_14d",
+      "load_lag_21d",
+      "load_mean_24h",
+      "load_max_24h",
+      "load_min_24h",
+      "load_mean_72h",
+      "load_max_72h",
+      "load_min_72h",
+      "load_mean_168h",
+      "load_max_168h",
+      "load_min_168h",
+      "load_same_hour_weekly_mean",
+      "fc_temperature",
+      "fc_hdd",
+      "fc_cdd",
+      "obs_temp_mean_24h",
+      "obs_temp_lag_2d"
+    ],
+    "null_counts": {},
+    "zero_variance": [
+      "day_hour_count"
+    ]
+  },
+  "target": {
+    "column": "target_mwh",
+    "nulls": 10,
+    "null_note": "unrealised hours of the day in flight at ingest time, not a data defect",
+    "min_mwh": 19209.2,
+    "max_mwh": 59503.67,
+    "mean_mwh": 38649.28
+  },
+  "regime_days": {
+    "is_holiday": 92,
+    "is_half_day": 18,
+    "is_ramadan": 180,
+    "is_pandemic": 90,
+    "is_full_lockdown": 19,
+    "earthquake_acute": 14
+  }
+}

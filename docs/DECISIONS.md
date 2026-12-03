@@ -682,3 +682,119 @@ Zorunlu test: 100 rastgele yayın gününde (2016–2026, DST günü dâhil) hi�
 gerçekleşme kaynağının hedef günün tek bir saatini bile göremediği
 doğrulanıyor; aynı şekilde `weather_forecast`'ın her saati gördüğü de — kapı
 fazla sıkı olup tek meşru kaynağı kullanılamaz hale getirmesin diye.
+
+## Faz 4 — özellik matrisi kararları
+
+Bu bölümdeki her sayı `reports/feature_matrix.json` dosyasından, yani gerçekten
+çalıştırılmış koddan geliyor. Rapor `loadforecast.reporting.features` tarafından
+üretiliyor.
+
+### Tek fonksiyon hem eğitimi hem canlıyı besliyor
+
+`build_features(issue_date, inputs)` geriye dönük testteki bir yayın günü için
+de, bu sabahki koşu için de aynı çağrıdır. Gerekçe: eğitim özelliklerini bir
+yolla, canlı özellikleri başka bir yolla kuran bir gün-öncesi model geriye dönük
+testte iyi puan alır ve sabah hayal kırıklığı yaratır; aradaki fark neredeyse
+her zaman yalnızca geçmişe bakarken var olan bir gecikmedir. İki kod yolu
+olmayınca bu sapmanın saklanacak yeri de kalmıyor.
+
+### Kapı girdi çerçevesine değil, okunacak zaman damgalarına uygulanıyor
+
+Özellik üreticileri girdiyi kesip "kesildi" demekle yetinmiyor; **okumak
+üzere oldukları anları** `assert_known`'a veriyor. Bir girdiyi dilimlemek
+yalnızca dilimlemenin yapıldığını kanıtlar; `hours - lag` üzerinde iddia
+etmek gecikme aritmetiğinin kendisini sınar — hatanın gerçekten yaşadığı yer
+orası.
+
+Bu testle sabitlendi: `LOAD_LAG_DAYS` geçici olarak `(1,)` yapıldığında
+`load_lag_block` `LeakageError` fırlatıyor. Kapı var olmakla kalmıyor, yük
+taşıyor.
+
+### En kısa yük gecikmesi 48 saat, çünkü 24 saat tuzak
+
+Yayın D günü 10:00, tüketim 2 saat geriden yayımlanıyor; bilinen en yeni saat
+D 08:00. Hedef saatler D+1 00:00–23:00, yani bu kesimden 16 ile 39 saat sonra.
+
+24 saatlik gecikme hedef günün **erken saatleri için mevcut, geç saatleri için
+yayımlanmamış** olur. Bu, problemin en davetkâr tuzağı: gecikme gibi görünür,
+sızıntı gibi davranır. Kullanılan gecikmeler hedefe göre 2, 3, 4, 7, 14 ve 21
+gün; en kötü durum olan 39 saati rahatça aşıyorlar.
+
+Pencere toplamları (24/72/168 saat) ters mantıkla çalışıyor: hedefe sabit bir
+mesafeden değil, **kesimde biten** pencereden özetleniyorlar. Değer hedef gün
+boyunca sabit, ve bu doğru: karar anındaki sistem durumunu tarif ediyorlar.
+
+### Hava ulusal, tüketimle ağırlıklı; eksik il doldurulmuyor
+
+On bir il `loadforecast.ingest.weights`'teki ölçülmüş paylarla ortalanıyor.
+Herhangi bir ili eksik olan bir saat, kalanlar üzerinden yeniden
+normalize **edilmiyor**, NaN yapılıyor. Gerekçe sayısal: İstanbul tek başına
+ağırlığın ~%35'ini taşıyor, yokluğunu diğer illerle doldurmak ulusal
+ortalamanın yerine sessizce Anadolu havasını koymak olurdu.
+
+Bu karar hemen işe yaradı. `previous-runs` kesintisinin iki kenarında kısmi
+günler var — 2023-12-30'da 264 il-saatinin 33'ü, 2024-01-20'de 99'u. Kısmen
+dolu bir gün, sessizce ortalanırsa boş bir günden daha tehlikelidir: boş gün
+görünür, kısmi gün görünmez.
+
+### Sunulamayan gün atlanıyor ve sayılıyor, arşive düşülmüyor
+
+`FeatureGapError`, `LeakageError`'dan ayrı bir istisna: ikincisi sahte bir
+girdinin sızdığını, birincisi dürüst girdinin **yok** olduğunu söylüyor.
+`build_matrix` bu günleri yakalayıp atlıyor ve gerekçesiyle geri döndürüyor —
+loglamıyor, döndürüyor, çünkü sayı geriye dönük test raporuna girmek zorunda.
+Sessizce kısalan bir değerlendirme penceresi, dürüst bir kurgunun kendini
+pohpohlamaya başlama biçimidir.
+
+Ölçülen sonuç (`reports/feature_matrix.json`):
+
+| | |
+|---|---|
+| istenen yayın günü | 2072 |
+| sunulan | 2050 (%98,94) |
+| atlanan | 22 |
+| atlanan aralık | 2023-12-29 … 2024-01-19 (kesintisiz) |
+| satır | 49 200 |
+| özellik | 42 |
+| eksik özellik değeri | 0 |
+
+Atlanan 22 gün, belgelenen 20 günlük `previous-runs` kesintisi **artı** iki
+kısmi sınır günü. Bu sayı öngörüldü, sonra ölçüldü ve örtüştü.
+
+### Hedefteki 10 boş değer veri kusuru değil
+
+`target_mwh`'de 10 null var, hepsi 2026-12-03 11:00–20:00 UTC. Tüketim serisi
+2026-12-03 10:00 UTC'de bitiyor: bunlar veri çekildiği anda **henüz
+gerçekleşmemiş** saatler. Rapor bunu `null_note` alanında söylüyor, ki ileride
+bir veri kusuruyla karıştırılmasın.
+
+### `day_hour_count` onaylanan pencerede sıfır varyanslı
+
+Rapor bu kolonu kendi başına sıfır varyanslı olarak işaretliyor. Nedeni:
+Türkiye Eylül 2016'dan beri kalıcı UTC+3'te, dolayısıyla model penceresindeki
+(2021-04 →) her yerel gün 24 saat. ADR 0001'in deprem seviye kayması için
+kurduğu argümanın aynısı geçerli — sabit bir özellik bilgi taşımaz.
+
+Hesabın kendisi doğru olduğu ve pencere 2016'nın öncesine uzatılırsa anlam
+kazanacağı için kod duruyor; ama kolon elle değil **ölçülerek** işaretleniyor,
+ve modeller sıfır varyanslı kolonları düşürecek. Varyans eşiği
+(`VARIANCE_FLOOR`) raporda adlandırıldı, sessiz bir filtre değil.
+
+### Hedef kolonu kapıdan geçmeyen bir fonksiyonla ekleniyor
+
+`attach_target`, gerçekleşen tüketimi ayrı bir fonksiyon olarak ekliyor.
+Bilinçli: hedef, yayın anından **sonrasından** meşru biçimde gelen tek
+kolondur, bu yüzden kapılı olmak gibi bir iddiası olmayan bir fonksiyon
+tarafından ekleniyor. Aynı modülde kapılı ve kapısız okumayı karıştırmak,
+ikisinin arasındaki ayrımı zamanla silerdi.
+
+### Testler sentetik veriyle çalışıyor
+
+`tests/test_features_build.py`'deki her test sentetik girdi kuruyor. Gerekçe:
+bu testler CI'da, kimlik bilgisi ve `data/` dizini olmadan geçmek zorunda.
+Parquet dosyaları yoksa sessizce atlanan bir test, hiç testten kötüdür.
+
+Sentetik veri sınır durumunu da buldu: veri başlangıcına yakın bir yayın
+gününde dört haftalık aynı-gün geçmişi yoktur, ve `np.nanmean` o noktada
+`RuntimeWarning` veriyordu. Toplam elle hesaplanarak düzeltildi; NaN orada
+dürüst yanıt, uyarı değil.
