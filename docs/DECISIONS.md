@@ -798,3 +798,147 @@ Sentetik veri sınır durumunu da buldu: veri başlangıcına yakın bir yayın
 gününde dört haftalık aynı-gün geçmişi yoktur, ve `np.nanmean` o noktada
 `RuntimeWarning` veriyordu. Toplam elle hesaplanarak düzeltildi; NaN orada
 dürüst yanıt, uyarı değil.
+
+## Faz 5 — model ve geriye dönük test kararları
+
+Bu bölümdeki her sayı `reports/backtest_summary.json` dosyasından geliyor.
+Pencere: 2023-01-01 … 2026-12-02, 1410 yayın günü, model başına 33.830 puanlanmış
+saat, 47 fold, 30 günlük yeniden eğitim.
+
+### Hedef tarafı sızıntısı: `issue_date < B` yanlış filtre
+
+Özellik tarafını `cutoff.py` koruyor. Hedef tarafını hiçbir şey korumuyordu ve
+oradaki tuzak daha sinsi: D günü yayınlanan bir eğitim satırının **etiketi**
+D+1 günündedir. B sabahı eğitilen bir model B−1'de yayınlanan satırı
+kullanamaz, çünkü o satırın etiketi B gününün kendisidir ve yalnızca ilk
+saatleri yayımlanmıştır.
+
+`issue_date < B` — akla gelen ve doğru okunan ifade — modeli tahmin etmek
+üzere olduğu öğleden sonrayla eğitir. `trainable_rows` bunun yerine
+özelliklerin geçtiği **aynı tüketim kesimini** yeniden kullanıyor.
+
+Gerçek matriste 2024-05-20 yayınında ölçüldü: akla gelen filtre, o günün
+yerel 09:00–23:00 saatleriyle etiketlenmiş **15 satırı** kabul edecekti. Kapı
+onları dışarıda bıraktı. Test bunu sentetik veride de sabitliyor, hem de
+fold-başına: sonraki bir fold'un önceki fold'un test dönemiyle eğitilmesi
+**doğrudur** (Ağustos sonunda Ağustos gerçekten gözlenmiştir); yasak olan, bir
+fold'un puanlanacağı saatlerle eğitilmesi.
+
+### Ham kantil boosterleri dürüst değildi: %80 iddia, %30,6 kapsama
+
+İlk ölçüm: P10–P90 bandı sonuçların **%30,6'sını** kapsıyordu, nominal %80.
+Neden yapısal — kantil booster'ı kendi eğitim artıklarının koşullu kantilini
+öğrenir, örneklem dışı yayılım ise model hatasını da içerir.
+
+Ölçülerek iki adımda düzeltildi:
+
+| adım | kapsama | pinball | aralık genişliği |
+|---|---|---|---|
+| ham | %30,6 | 346,3 | 917 MWh |
+| + erken durdurma (zaman sıralı kuyruk) | %50,0 | 312,4 | 1687 MWh |
+| + kantil yeniden kalibrasyonu | %56,6 | 313,2 | 1960 MWh |
+| + 30 günlük yeniden eğitim (walk-forward) | **%72,7** | — | 3322 MWh |
+
+Kalibrasyon aygıtı yeni değil: mevsimsel naive kıyası aralığını zaten artık
+kantillerinden kuruyor. Aynısı booster çıktısına uygulandı.
+
+### Kuyruk boyları ölçüldü ve ilk tahminim yanlış çıktı
+
+İlk olarak 120/120 gün seçmiştim. Ölçüm bunu çürüttü:
+
+| doğrulama/kalibrasyon | fit penceresi biter | MAPE | kapsama | pinball |
+|---|---|---|---|---|
+| 0/0 | 2022-12-31 | %2,40 | %30,6 | 346,3 |
+| **30/30** | **2022-11-01** | **%2,40** | **%60,5** | **295,2** |
+| 60/60 | 2022-09-02 | %2,44 | %57,2 | 301,1 |
+| 120/120 | 2022-05-05 | %2,59 | %56,6 | 313,2 |
+
+En taze veriyi elde tutmak fit'i aç bırakıyor: 120/120 ile fit penceresi
+testten sekiz ay önce bitiyor, MAPE %2,40'tan %2,59'a çıkıyor ve kapsama
+**iyileşmiyor**. 30/30 her üç ölçütte en iyi. Kararı ölçüm verdi, sezgi değil.
+
+Ayrıca ölçülen ve kaydedilmesi gereken bulgu: **artık yayılımı bayatlıkla
+büyüyor.** Fit içinde artık std 370, hemen sonraki 120 günde 742, test
+penceresinde 1240. Kapsamayı bozan şey yöntem değil bayatlıktı; doğru kadans
+onu büyük ölçüde düzeltti.
+
+### Sonuç: resmi EPİAŞ tahmini %16,5 geçildi
+
+| model | MAPE | MAE | RMSE | kapsama | pinball | çapraz geçiş |
+|---|---|---|---|---|---|---|
+| LightGBM kantil | **%2,511** | 970 MWh | 1349 MWh | %73,6 | 335,6 | %0,00 |
+| resmi EPİAŞ planı | %3,007 | — | — | — | — | — |
+| mevsimsel naive | %5,171 | 1952 MWh | 3147 MWh | %76,4 | 693,8 | %0,00 |
+
+Skill: MAPE +%16,5, MAE +%17,0, RMSE +%19,2.
+
+### Karşılaştırma simetrik değil ve bu bizim lehimize
+
+Kapı resmi planın hedef gün yayınını D günü yerel 14:00'e koyuyor; bizim
+yayınımız 10:00. Yani bu proje, ölçüldüğü kıyastan **dört saat önce** tahmin
+üretiyor. Handikap bizim lehimize olduğu için raporda açıkça yazılı, gömülü
+değil.
+
+Ve 14:00 varsayımı kaynaklı ama **ölçülmemiş** (gün öncesi piyasası
+takviminden türetildi). Gerçek saat 10:00'dan önce çıkarsa resmi plan meşru
+bir özellik hâline gelir ve bu çerçeve değişir. Faz 6'nın canlı koşusu
+bunu çözecek.
+
+### Yıl kırılımı: 2023 kaybedilen tek yıl
+
+| yıl | gün | MAPE | resmi | skill | kapsama |
+|---|---|---|---|---|---|
+| 2023 | 362 | %2,88 | %2,84 | **−%1,5** | %72,8 |
+| 2024 | 346 | %2,43 | %3,47 | +%30,2 | %73,8 |
+| 2025 | 365 | %2,40 | %3,07 | +%21,9 | %75,2 |
+| 2026 | 337 | %2,32 | %2,64 | +%11,9 | %72,5 |
+
+2023, eğitim penceresinin en kısa olduğu yıl (640 gün) ve 6 Şubat depremini
+içeriyor. Model veri biriktikçe düzeliyor. Altı aylık ilk deneme koşusunun
+resmi tahminin gerisinde kalması bu yüzdendi — pencere seçimiydi, kusur değil.
+
+### Dürüst sınırlar
+
+**Kapsama %73,6, nominal %80.** Ham %30,6'dan çok iyi ama hâlâ 6,4 puan
+eksik. Ölçülmüş neden: artık yayılımı 30 günlük fold içinde bile büyüyor
+(0–6 günde %74,8 kapsama → 21–29 günde %72,6). Daha sık yeniden eğitim ya da
+bayatlığa duyarlı bir kalibrasyon bunu kapatabilir; şimdilik ölçülmüş ve
+raporlanmış bir eksiklik olarak duruyor.
+
+**Tatillerde hata üç kat.** İş günü %2,27, hafta sonu %2,39, **tatil %6,18**,
+**yarım gün %7,29**. Faz 3'ün takvim işi bu günleri modele tanıtıyor ama
+çözmüyor. Örneklem küçük (61 tatil, 12 yarım gün), yine de üç kat fark
+gerçek. Projenin en net açık cephesi burası.
+
+### Dengesizlik maliyeti: hata azlığından geliyor, ucuz saatten değil
+
+1410 günde, ortak saatlerde (basitleştirilmiş esasla):
+
+| tahmin | toplam | hata MWh'i başına | en iyiye fark |
+|---|---|---|---|
+| LightGBM | 16,28 milyar TL | 496,8 TL | — |
+| resmi plan | 19,42 milyar TL | 491,9 TL | +%19,3 |
+| mevsimsel naive | 33,98 milyar TL | 514,9 TL | +%108,8 |
+
+Kaydedilmeye değer ayrıntı: **hata MWh'i başına maliyet üç tahminde de
+neredeyse aynı** (492–515 TL). Yani maliyet avantajı pahalı saatlerden
+kaçmaktan değil, basitçe daha az MWh hata yapmaktan geliyor. Fiyat farkıyla
+hata birbirinden bağımsız çıktı; MAPE'yi iyileştirmek bu veride maliyeti
+doğrudan iyileştiriyor.
+
+### Kapı "ne zaman"ı denetliyor, "ne"yi değil
+
+Hava sızıntısı deneyini yazarken ortaya çıkan ve kaydedilmesi gereken sınır:
+`cutoff.py` bir değerin **yayımlanabilir olduğu anı** denetliyor, onu neyin
+ürettiğini değil. Arşiv (ERA5) değerlerini tahmin ürününe ayrılmış yuvaya
+koymak her kontrolü geçer.
+
+Gerçek savunma, `FeatureInputs.load`'un her seriyi kendi deposundan
+okumasıdır; `backtest/leakage_experiment.py` telleri bilinçli olarak çaprazlayan
+tek yer ve bunu etiketleyerek yapıyor. Bu tür bir sızıntı teste görünmez,
+rapora görünür — rapor bu yüzden var.
+
+Deneyin üç varyantı da **dürüst varyantın sunabildiği saatlerde** puanlanıyor.
+Tahmin ürününün 22 günlük kesintisini sızdıran varyantlara bırakmak, onlara
+22 fazladan kış günü vermek olurdu; karşılaştırmayı bilgi değil örneklem
+belirlerdi.
