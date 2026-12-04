@@ -113,3 +113,61 @@ class TestLoad:
             settings=_settings(), inputs=inputs, root=tmp_path, raw_root=tmp_path / "absent"
         )
         assert len(store.load(tmp_path)) == summary["rows"]
+
+
+class TestAMissingWeatherProductIsNamed:
+    """What a wrong workflow change cost, turned into a sentence.
+
+    Narrowing the daily ingest to the forecast product left the archive
+    unfetched. The matrix needs it -- obs_temp_mean_24h and obs_temp_lag_2d
+    are built from it, gated so only the published past gets through -- but
+    the absence arrived as an empty Series with a RangeIndex, and the first
+    comparison against the cutoff raised "'<=' not supported between
+    instances of numpy.ndarray and Timestamp" an hour into the job.
+    """
+
+    def test_an_absent_archive_product_raises_and_says_which(self, tmp_path) -> None:
+        import pandas as pd
+        import pytest
+
+        from loadforecast.features.build import FeatureGapError, FeatureInputs
+        from loadforecast.ingest.storage import write_series
+
+        raw = tmp_path / "raw"
+        hours = pd.date_range("2024-01-01", periods=48, freq="h", tz="UTC")
+        write_series(
+            pd.DataFrame({"ts_utc": hours, "consumption_mwh": 35000.0}),
+            raw / "epias",
+            "consumption",
+        )
+        write_series(
+            pd.DataFrame({"ts_utc": hours, "province": "Istanbul", "temperature_2m": 10.0}),
+            raw / "weather",
+            "forecast",
+            key_columns=["ts_utc", "province"],
+        )
+        with pytest.raises(FeatureGapError, match="archive"):
+            FeatureInputs.load(root=raw, weights=pd.Series({"Istanbul": 1.0}))
+
+    def test_an_absent_forecast_product_raises_too(self, tmp_path) -> None:
+        import pandas as pd
+        import pytest
+
+        from loadforecast.features.build import FeatureGapError, FeatureInputs
+        from loadforecast.ingest.storage import write_series
+
+        raw = tmp_path / "raw"
+        hours = pd.date_range("2024-01-01", periods=48, freq="h", tz="UTC")
+        write_series(
+            pd.DataFrame({"ts_utc": hours, "consumption_mwh": 35000.0}),
+            raw / "epias",
+            "consumption",
+        )
+        write_series(
+            pd.DataFrame({"ts_utc": hours, "province": "Istanbul", "temperature_2m": 10.0}),
+            raw / "weather",
+            "archive",
+            key_columns=["ts_utc", "province"],
+        )
+        with pytest.raises(FeatureGapError, match="forecast"):
+            FeatureInputs.load(root=raw, weights=pd.Series({"Istanbul": 1.0}))

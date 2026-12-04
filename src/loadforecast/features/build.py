@@ -139,14 +139,34 @@ class FeatureInputs:
         consumption = read_series(raw / "epias", "consumption")
         if consumption.empty:
             raise FeatureGapError("no stored consumption; run the ingest first")
+
+        # Both weather products are checked the way consumption is. An
+        # absent one used to arrive here as an empty Series carrying a
+        # RangeIndex, and the first comparison against the gate cutoff
+        # failed with "'<=' not supported between instances of
+        # numpy.ndarray and Timestamp" -- after an hour of ingest, and
+        # saying nothing about which product was missing or why.
+        #
+        # archive is a model input, not only experiment data: it supplies
+        # the observed temperature behind obs_temp_mean_24h and
+        # obs_temp_lag_2d, both gated on weather_archive. It is dishonest
+        # only as a *target-day* source, which is what the leakage
+        # experiment measures; as a record of the past it is legitimate.
+        products = {}
+        for name in ("forecast", "archive"):
+            series = national_series(read_series(raw / "weather", name), TEMPERATURE, weights)
+            if series.empty:
+                raise FeatureGapError(
+                    f"no stored {name} weather; the feature matrix needs both the "
+                    "forecast and archive products -- run "
+                    f"`loadforecast ingest weather {name}` first"
+                )
+            products[name] = series
+
         return cls(
             consumption=consumption.set_index(TS)["consumption_mwh"].sort_index(),
-            forecast_temperature=national_series(
-                read_series(raw / "weather", "forecast"), TEMPERATURE, weights
-            ),
-            archive_temperature=national_series(
-                read_series(raw / "weather", "archive"), TEMPERATURE, weights
-            ),
+            forecast_temperature=products["forecast"],
+            archive_temperature=products["archive"],
             calendar=load_calendar(),
         )
 
