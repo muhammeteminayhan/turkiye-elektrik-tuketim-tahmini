@@ -90,15 +90,18 @@ select = [
 ignore = [
     "E501",  # line length is the formatter's job
     "B008",  # typer uses function calls in argument defaults by design
+    # RUF001/2/3 flag "ambiguous" characters such as the Turkish dotless i
+    # and the en dash. The rule guards against homoglyphs smuggled into
+    # identifiers; here the project's reports, figures and documentation are
+    # Turkish by requirement, so these letters belong in the text and the
+    # rule only produces noise. Identifier checks (N) stay on.
+    "RUF001",  # ambiguous character in a string
+    "RUF002",  # ... in a docstring
+    "RUF003",  # ... in a comment
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ARG", "DTZ"]
-# RUF001 flags "ambiguous" Turkish letters such as the dotless i. Folding
-# exactly those letters is the purpose of these modules, so the characters
-# have to appear literally.
-"src/loadforecast/ingest/weights.py" = ["RUF001"]
-"src/loadforecast/calendar/*.py" = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["loadforecast"]
