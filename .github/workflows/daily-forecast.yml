@@ -79,7 +79,10 @@ jobs:
           EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
         run: |
           uv run loadforecast ingest epias
-          uv run loadforecast ingest weather
+          # Only the honest source. analysis and archive exist to measure
+          # what leakage would buy, they are never model inputs, and
+          # fetching them here tripled a rate-limited weather backfill.
+          uv run loadforecast ingest weather forecast
 
       - name: Build the feature matrix
         if: steps.guard.outputs.ready == 'true'

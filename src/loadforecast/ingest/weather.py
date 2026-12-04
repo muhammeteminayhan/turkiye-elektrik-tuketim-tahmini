@@ -130,7 +130,10 @@ SOURCES: dict[str, WeatherSource] = {
         leakage_free=False,
         description="Stitched first hours of each run; near-actual, not day-ahead.",
         accepts_future_end_date=True,
-        earliest_date=date(2016, 1, 1),
+        # Measured like the forecast product below: 2016 comes back with
+        # rows and no readings at all. Experiment-only, so this costs the
+        # daily run nothing, but the same wrong assumption was here too.
+        earliest_date=date(2017, 1, 1),
     ),
     "forecast": WeatherSource(
         name="forecast",
@@ -138,7 +141,13 @@ SOURCES: dict[str, WeatherSource] = {
         leakage_free=True,
         description="Fixed lead time via _previous_dayN; the honest forecast input.",
         accepts_future_end_date=True,
-        earliest_date=date(2016, 1, 1),
+        # Measured, not assumed: the previous-runs endpoint answers for
+        # earlier dates but returns no temperature before this day. The
+        # stored 2016-2020 partitions hold 482,295 rows and zero readings.
+        # Left at 2016-01-01 the ingest spent about an hour of a
+        # rate-limited budget fetching five years of nothing, which is how
+        # the first run on GitHub Actions hit its timeout.
+        earliest_date=date(2021, 3, 25),
     ),
 }
 

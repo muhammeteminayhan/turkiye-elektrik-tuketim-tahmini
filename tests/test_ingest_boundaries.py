@@ -48,12 +48,18 @@ class TestWeatherDateClamps:
             assert _clamp_end_date(past, source) == past
 
     def test_start_is_held_at_the_product_horizon(self) -> None:
-        # The forecast products begin exactly at the project's data start, so
-        # the leading pad would ask for a day they do not have.
+        """Each product is clamped to its own first date, not a shared one.
+
+        This test used to assert both began at the project data start,
+        2016-01-01, on the reasoning that the products start where the
+        project does. Measuring the stored partitions disproved it for
+        both: the request succeeds and carries no readings.
+        """
         for name in ("analysis", "forecast"):
             source = SOURCES[name]
-            assert source.earliest_date == date(2016, 1, 1)
-            assert _clamp_start_date(date(2015, 12, 31), source) == date(2016, 1, 1)
+            assert source.earliest_date > date(2016, 1, 1)
+            clamped = _clamp_start_date(date(2015, 12, 31), source)
+            assert clamped == source.earliest_date
 
     def test_archive_horizon_allows_the_padded_start(self) -> None:
         assert _clamp_start_date(date(2015, 12, 31), SOURCES["archive"]) == date(2015, 12, 31)
@@ -238,3 +244,44 @@ class TestProvisionalHours:
         kept, dropped = drop_provisional(empty, SERIES["consumption"], now)
         assert dropped == 0
         assert kept.empty
+
+
+class TestTheHonestSourceStartsWhenItHasData:
+    """The previous-runs endpoint answers for dates it has no readings for.
+
+    With earliest_date at 2016-01-01 the ingest fetched five years that came
+    back with rows and no temperature at all, which cost about an hour of a
+    rate-limited budget and is what made the first GitHub Actions run exceed
+    its timeout. The date below is measured from the stored partitions, not
+    guessed, so it belongs to the source rather than to a caller.
+    """
+
+    def test_the_forecast_source_begins_in_2021(self) -> None:
+        import datetime as dt
+
+        from loadforecast.ingest.weather import SOURCES
+
+        assert SOURCES["forecast"].earliest_date == dt.date(2021, 3, 25)
+
+    def test_an_earlier_request_is_clamped_to_it(self) -> None:
+        import datetime as dt
+
+        from loadforecast.ingest.weather import SOURCES, _clamp_start_date
+
+        source = SOURCES["forecast"]
+        assert _clamp_start_date(dt.date(2016, 1, 1), source) == source.earliest_date
+
+    def test_a_later_request_is_left_alone(self) -> None:
+        import datetime as dt
+
+        from loadforecast.ingest.weather import SOURCES, _clamp_start_date
+
+        asked = dt.date(2024, 5, 1)
+        assert _clamp_start_date(asked, SOURCES["forecast"]) == asked
+
+    def test_only_the_forecast_source_is_leakage_free(self) -> None:
+        """Pinned because the workflows now fetch exactly the free one."""
+        from loadforecast.ingest.weather import SOURCES
+
+        free = {name for name, src in SOURCES.items() if src.leakage_free}
+        assert free == {"forecast"}
