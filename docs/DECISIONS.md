@@ -620,7 +620,7 @@ doğrulanmadı. Saatler değişmişse yayın saati yeniden değerlendirilmeli.
 saatini **14:00'te** ilan ediyor, dolayısıyla D+1 fiyatı 10:00'da yoktur ve
 model girdisi olamaz — talep ile korelasyonu ne kadar cazip olursa olsun.
 
-`load_plan`'ın yayın saati ölçülmeyi bekliyor. Üretim koşusu zaten 09:17
+`load_plan`'ın yayın saati ölçülmeyi bekliyor. Üretim koşusu 10:47
 yerel saatte çalışacak; ilk canlı koşu D+1 planının o saatte var olup
 olmadığını kendiliğinden gösterecek ve kayda geçecek.
 
@@ -1293,9 +1293,9 @@ log'unda bozuk bir boru hattı gibi görünmemeli.
   öğrenme ekstrası kurulmuyor (torch ~2,5 GB); N-HiTS'in uçtan uca testi
   kendini atlıyor, ama karşılaştırmayı bozabilecek seri ve ufuk testleri yine
   koşuyor.
-- `daily-forecast.yml`: `17 6 * * *` UTC = 09:17 İstanbul, 10:00 tahmin anından
-  önce. Dakika kasıtlı: GitHub tam saatlerde cron'ları geciktiriyor, :17'de
-  geciktirmiyor. Secret yoksa **temiz atlama** — her fork'un Actions
+- `daily-forecast.yml`: `47 7 * * *` UTC = 10:47 İstanbul, 10:00 tahmin anından
+  **sonra**. Yön önemli; aşağıdaki nota bakın. Dakika kasıtlı: GitHub tam
+  saatlerde cron'ları geciktiriyor. Secret yoksa **temiz atlama** — her fork'un Actions
   sekmesindeki kırmızı çarpı, insanlara kırmızı çarpıları yok saymayı
   öğretir.
 - Veri deposu `actions/cache` ile yuvarlanıyor (`key: data-${run_id}`,
@@ -1438,3 +1438,54 @@ artık dosya adını parametre alıyor.
 altında değil. İlk yazımda yanlış kökten okudum ve fiyatlar boş döndü; bu
 sessizce iş metriğini düşürürdü. Şimdi boş seri açıkça uyarı veriyor,
 rapor da maliyet bölümü olmadan yazılıyor — eksikliği saklamadan.
+
+## Faz 9 — günlük iş, kendi bilgi kesiminden sonra koşmalı
+
+İlk yayımlanan takvim `17 6 * * *` idi: 09:17 İstanbul, yani 10:00 tahmin
+anının **öncesi**. Yorumda bu kasıtlı yazılmıştı ("kesimden önce, piyasa
+teklif saatinden çok önce") ama yön tersti.
+
+Kapı, 10:00'a kadar yayımlanabilir her değeri kabul eder. İş 09:17'de
+başladığında kapının kabul ettiği ama henüz yayımlanmamış saatleri ister;
+eksik gelir. 2026-12-04 için ölçülen: kabul edilen ama varmamış **tek bir**
+tüketim saati (05:00 UTC, 44.721 MWh). Etkisi:
+
+| özellik | tam sınır | 09:17 başlangıcı | fark |
+|---|---|---|---|
+| `load_mean_24h` | 45.064,6 | 45.079,5 | +14,9 MWh |
+| `load_mean_72h` | 45.118,3 | 45.123,9 | +5,6 MWh |
+| `load_mean_168h` | 42.503,6 | 42.490,3 | −13,3 MWh |
+| `obs_temp_mean_24h` | 6,765 | 6,764 | −0,002 °C |
+
+`load_max_*` ve `load_min_*` hiç değişmedi: eksik saat ne uçu taşıyordu.
+
+**Neden düzelttim, büyüklüğü önemsizken.** %0,03'lük bir kayma %2,4'lük bir
+MAPE'yi oynatmaz; sorun sayı değil. Bu bir **yeniden üretilemezlik**: aynı
+`issue_date` 10:00'dan sonra yeniden koşturulduğunda farklı bir tahmin
+üretiyordu, yani yayımlanan dosya kendi komutundan üretilemiyordu. Projenin
+tüm iddiası "her sayının arkasında koşmuş bir komut var" olduğu için bu,
+büyüklüğünden bağımsız olarak bir kusur. Ayrıca eğitim/servis uyumsuzluğu:
+geriye dönük test depolanmış veriden tam sınırı görüyor, canlı koşu
+görmüyordu.
+
+Yeni saat `47 7 * * *` = 10:47 İstanbul. Üç kısıtı birlikte karşılıyor:
+kapıdan sonra; tüketimin ölçülmüş iki saatlik yayın gecikmesinin biraz
+gecikmesine 47 dakika pay; ve 12:30 teklif kesiminden önce (sıcak bir koşu
+dakikalar sürüyor). Erken başlamanın hiçbir kazancı yoktu.
+
+Geç başlamak tahminin **iddia ettiği** karar anını değiştirmez: dosya hâlâ
+"10:00'da bilinebilecekler" ile üretiliyor. Yalnızca hesap daha sonra
+yapılıyor, ki bu da onu yeniden üretilebilir kılıyor.
+
+Değişmezlik `tests/test_schedule.py` ile sabitlendi: cron'u iş akışından
+okuyup İstanbul saatine çeviriyor ve kapıdan sonra, teklif kesiminden önce
+olduğunu doğruluyor. Bozulan 09:17 değeri de ayrıca reddediliyor, böylece
+test kendi varlığını gerekçelendiren vakayı koruyor.
+
+Aynı kısıt `weekly-retrain` için de geçerli: o da `build-features`
+çağırıyor ve matris, depolanmış en yeni tüketim gününe — yani bugüne —
+kadar kuruluyor. Pazartesi 08:40'ta koşan bir iş o son satırı aynı eksik
+sınırla yazıyordu. Yeni saat `13 9 * * 1` = 12:13 İstanbul: kapıdan sonra,
+ve günlük iş bittikten sonra — böylece aynı ingest için yarışmak yerine
+onun kaydettiği önbelleği okuyor. Haftalık işin teklif kesimi gibi bir
+sınırı yok, dolayısıyla geç başlamanın maliyeti sıfır.

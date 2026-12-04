@@ -4,11 +4,20 @@
 # What it produces is the model card: which features carry the fit, how many
 # rounds early stopping chose, how wide the calibration made the band. A
 # weekly record of those makes a slow change visible before the error does.
+#
+# 09:13 UTC is 12:13 in Istanbul: after the 10:00 information cutoff, and
+# after the daily job has finished. Both matter. `build-features` builds every
+# issuance up to the newest stored consumption day, today's included, and a
+# run started before the cutoff writes that last row against data the gate
+# admits but that has not arrived -- the defect measured in
+# docs/DECISIONS.md. Running behind the daily job also means this one reads
+# the cache that job just saved instead of racing it for the same ingest.
+# Nothing here faces a market deadline, so late costs nothing.
 name: weekly-retrain
 
 on:
   schedule:
-    - cron: "40 5 * * 1"
+    - cron: "13 9 * * 1"
   workflow_dispatch:
 
 permissions:

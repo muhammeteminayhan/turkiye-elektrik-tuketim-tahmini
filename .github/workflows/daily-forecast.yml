@@ -1,15 +1,27 @@
 # Publish the day-ahead forecast every morning, then score the ones whose
 # outcome has arrived.
 #
-# 06:17 UTC is 09:17 in Istanbul, which is permanently UTC+03:00. That is
-# before the 10:00 issuance the whole pipeline is built around, and well
-# before the day-ahead market deadline. The odd minute is deliberate: GitHub
-# runs cron jobs late when the hour is busy, and :17 is not.
+# 07:47 UTC is 10:47 in Istanbul, which is permanently UTC+03:00. The job runs
+# *after* the 10:00 issuance the pipeline is built around, not before it, and
+# that direction is the whole point. The cutoff gate admits every value
+# publishable by 10:00; a job started at 09:17 asked for data that had not
+# arrived yet, so the newest admissible consumption hour (08:00 local, two
+# hours behind real time) was simply absent. Measured on 2026-12-04 that cost
+# one hour out of the window features -- 5 to 15 MWh on a 45,000 MWh base, and
+# 0.002 C of the observed temperature mean. Too small to move the score, and
+# still wrong: the same issuance recomputed after 10:00 produced a different
+# forecast, so the published artifact could not be reproduced from its own
+# command. Starting late costs nothing and removes that.
+#
+# The 47 minutes of slack cover the measured two-hour publication lag landing
+# a little late, and a warm run finishes in minutes -- comfortably inside the
+# 12:30 bid deadline recorded in docs/DECISIONS.md. The odd minute is
+# deliberate: GitHub runs cron jobs late when the hour is busy.
 name: daily-forecast
 
 on:
   schedule:
-    - cron: "17 6 * * *"
+    - cron: "47 7 * * *"
   workflow_dispatch:
     inputs:
       issue_date:

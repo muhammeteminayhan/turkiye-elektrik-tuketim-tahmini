@@ -21,9 +21,14 @@ demez; "şu kadar olacak, ve %80 olasılıkla şu aralıkta kalacak" der.
 
 "10:00" bir **bilgi kesimidir**, bir takvim randevusu değil: kapı, kodun
 hangi saatte koştuğuna bakmaz, yalnızca o günün 10:00'ına kadar yayımlanmış
-değerleri geçirir. Bu yüzden iş akışı 09:17'de koşsa da, elle 15:30'da
+değerleri geçirir. Bu yüzden iş akışı 10:47'de koşsa da, elle 15:30'da
 koşsa da model aynı veriyi görür. Dosyalar koşunun gerçek saatini
 (`issued_at_utc`) ayrıca kaydeder.
+
+Tek istisna, kapıdan **önce** koşmaktır: kapının geçirdiği bir değer
+henüz yayımlanmamışsa gelmez. Bu yön sadece eksik veri üretir, sızdırma
+değil — ama aynı günün tahminini yeniden üretilemez kılar. Günlük iş bu
+yüzden 10:00'dan sonra koşuyor; ölçümü `docs/DECISIONS.md` içinde.
 
 Tahminler `forecasts/` altına yazılır ve commit edilir. Her dosya, tahmin
 ettiği günden **önce** tarihlidir — yani iddia, sonucu bilinmeden önce
@@ -254,8 +259,8 @@ Tam liste: `uv run loadforecast --help`.
 
 | İş akışı | Ne zaman | Ne yapar |
 |---|---|---|
-| `daily-forecast` | 06:17 UTC (09:17 TR) | Çek → matris → tahmin → puanla → commit |
-| `weekly-retrain` | Pazartesi 05:40 UTC | Yeniden uyum, model kartı, veri raporları |
+| `daily-forecast` | 07:47 UTC (10:47 TR) | Çek → matris → tahmin → puanla → commit |
+| `weekly-retrain` | Pazartesi 09:13 UTC (12:13 TR) | Yeniden uyum, model kartı, veri raporları |
 | `ci` | Her push ve PR | ruff + pytest, kapsam eşiği |
 
 Secret yoksa canlı işler **temiz atlar**; bir fork'un Actions sekmesinde
