@@ -1109,9 +1109,9 @@ yıllar arası nasıl taşındığı raporun ortalamaya gömmemesi gereken bir �
 
 Genişleyen eğitim penceresinde 3 blokla iki gölge model kuruluyor: biri
 pencerenin %33'üyle, diğeri %67'siyle eğitiliyor. Gerçek modelse %100'üyle.
-İki ihracat tarihinde doğrudan ölçtüm:
+İki tahmin tarihinde doğrudan ölçtüm:
 
-| ihracat | gölge %33 bandı | gölge %67 bandı |
+| tahmin günü | gölge %33 bandı | gölge %67 bandı |
 |---|---|---|
 | 2024-06-01 | 1474 MWh | 1096 MWh |
 | 2026-06-01 | 1369 MWh | 1165 MWh |
@@ -1180,7 +1180,7 @@ nominal %50) kayda geçiyor; kapatılmadı.
 
 ### Faz 5 kapanış ölçümleri
 
-`reports/backtest_summary.json`, 2023-01-01 → 2026-12-02, 1410 ihracat günü:
+`reports/backtest_summary.json`, 2023-01-01 → 2026-12-02, 1410 tahmin günü:
 
 | ölçüt | LightGBM | mevsimsel naive | resmi EPİAŞ |
 |---|---|---|---|
@@ -1210,3 +1210,231 @@ yayılıyor. Ortalama doğru, rejimler değil. 2023 koruma konduktan sonra
 geriledi (%79,2 → %74,9): o yıl eğitim penceresi en kısa olduğu için
 koruma tek bir küçük bloğu bırakıyor ve bant daralıyor. Bunu, sonraki
 yıllardaki kazanç karşılığında kabul edilmiş bir takas olarak bildiriyorum.
+
+> **Sonradan not.** Bu tablo, Faz 5 kapanışında ölçülenin kaydıdır. Yayın
+> gecikmesi koruması konup veri yeniden alındıktan sonra `reports/backtest_summary.json`
+> yeniden üretildi ve artık 2023-01-01 → 2026-12-04, 1412 günü
+> kapsıyor: MAPE %2,438, kapsama %80,5, pinball 330,1. Yani
+> düzeltmenin etkisi önceden tahmin edildiği gibi son hanede kaldı. Bu girdiyi
+> güncellemek yerine notu ekliyorum: kayıt o anda ölçülenin kaydı, dosya ise
+> şimdinin.
+
+## Faz 6 — CLI ve otomasyon kararları
+
+### Kapatılan boşluk: matrisi üreten kod pakette değildi
+
+`data/processed/features.parquet` dosyasını iki modül okuyordu
+(`live/forecast.py` ve `retrain`), ama `src/` içinde hiçbir şey yazmıyordu.
+Matrisi geliştirme sırasında scratchpad'deki bir betikle kurmuştum. Yani
+depoyu klonlayan biri boru hattını çalıştıramazdı; bu, yalnızca geliştirildiği
+makineden başka bir makinede ortaya çıkan türden bir boşluk.
+
+`features/store.py` bunu kapatıyor (`loadforecast build-features`). Doğrulama:
+gönderilen kodun ürettiği matris, saklanan matrisle **birebir aynı** — 49200
+satır, 48 sütun, sıfır sayısal fark.
+
+İlk yazdığım hâlinde bir sütun eksikti: `official_mwh`. Yani kod, resmi
+EPİAŞ planıyla karşılaştırma yapamayan bir matris üretiyordu — sessiz bir
+yetenek kaybı. Karşılaştırma bu projenin ana iddiası olduğu için bu, fark
+edilmesi en kritik eksiklerden biriydi. Artık `rebuild` planı ekliyor, ve
+`official_hours` sayısı özetle birlikte yazılıyor.
+
+Aynı sırada bir tekrar da giderildi: `"official_mwh"` dizesi beş modülde ayrı
+ayrı yazılıydı. Bir yeniden adlandırma bunların yalnızca bir kısmına
+ulaşırdı. Artık tek yerde: `models/benchmarks.OFFICIAL_COLUMN`.
+
+### CLI ince bir sarmalayıcı
+
+Her komut çağırdığı modüle devrediyor; mantık komutun içinde yaşamıyor.
+Gerekçe: davranış biriktiren bir CLI, dürüst tutulması gereken ikinci bir
+uygulama olur. Workflow'lar da bu yüzden shell satırları içeriyor, gömülü
+Python değil.
+
+**Kimlik bilgileri hiçbir komutun argümanı değil.** Settings bunları
+ortamdan okuyor. Komut satırına verilen bir parola kabuk geçmişine, CI
+log'una ve süreç listesine düşer. Bunu bir test koruyor
+(`test_no_command_accepts_a_credential`): ileride bir komut "kolaylık olsun"
+diye bayrak eklemek isterse test düşer.
+
+### Yayımlanan tahmin ile geriye dönük test ayrı raporlanıyor
+
+Geriye dönük test "ne olurdu" der; `forecasts/` altındaki her dosya ise
+tahmin ettiği günden önce tarihlidir ve depoyu klonlayan herkes
+doğrulayabilir. Geriye dönük test, hoşa gidene kadar sessizce yeniden
+koşulabilir; yayımlanmış bir tahmin koşulamaz. Bu yüzden canlı skor
+(`reports/live_metrics.json`) ayrı duruyor, geriye dönük test sayılarına
+katılmıyor.
+
+Canlı skorda yalnızca sonucu gelmiş saatler puanlanıyor, ve **bekleyen
+saatler sayılıyor** (`awaiting_outcome_hours`). Bunları sessizce düşüren bir
+skor, boru hattı her yayımlayamadığında iyileşirdi. İki durum da ayrı
+raporlanıyor: "hiç yayımlanmadı" bir arıza, "yayımlandı, sonuç bekleniyor"
+her sabahki normal hâl; ikisini birleştirmek ilkini ikincinin arkasına
+gizlerdi.
+
+### Bozulma alarmı: yargılamadan önce yeterli gün
+
+`loadforecast check-drift`, canlı MAPE'yi geriye dönük test MAPE'siyle
+kıyaslıyor. İki açık ret var: `drift_min_scored_days = 14` dolmadan hüküm
+vermiyor (dört günle ateşlenen bir alarm, bakımcıya alarmları yok saymayı
+öğretir), ve okuyamadığı bir rapor için "geçti" demiyor — `missing_input`
+diyor. Eşik `drift_mape_tolerance_pct = 25` ayarlanmış bir değer değil,
+başlangıç değeri; olağan dalgalanmanın ne olduğunu bilecek kadar canlı gün
+biriktiğinde gözden geçirilecek.
+
+Varsayılan olarak sıfır çıkış koduyla biter: bozulan bir model, workflow
+log'unda bozuk bir boru hattı gibi görünmemeli.
+
+### Workflow'lar
+
+- `ci.yml`: ruff + pytest, `--cov-fail-under=70`. Kimlik bilgisi ve ağ yok;
+  her test kendi sentetik girdisini kuruyor, böylece bir fork da koşabiliyor
+  ve bakımcı gerçek bir hatayı eksik bir secret'tan ayırt edebiliyor. Derin
+  öğrenme ekstrası kurulmuyor (torch ~2,5 GB); N-HiTS'in uçtan uca testi
+  kendini atlıyor, ama karşılaştırmayı bozabilecek seri ve ufuk testleri yine
+  koşuyor.
+- `daily-forecast.yml`: `17 6 * * *` UTC = 09:17 İstanbul, 10:00 tahmin anından
+  önce. Dakika kasıtlı: GitHub tam saatlerde cron'ları geciktiriyor, :17'de
+  geciktirmiyor. Secret yoksa **temiz atlama** — her fork'un Actions
+  sekmesindeki kırmızı çarpı, insanlara kırmızı çarpıları yok saymayı
+  öğretir.
+- Veri deposu `actions/cache` ile yuvarlanıyor (`key: data-${run_id}`,
+  `restore-keys: data-`). Ingest artımlı olduğu için sıcak bir önbellek
+  birkaç yeni gün demek, on yıllık tarih değil. Toplam 30 MB, sınırın çok
+  altında.
+- Bozulma issue'su açılırken önce açık bir `drift` etiketli issue var mı diye
+  bakılıyor; yoksa günlük iş aynı şikâyeti her sabah yeniden dosyalardı.
+- `weekly-retrain.yml`: günlük iş zaten her sabah yeniden uyum sağlıyor, yani
+  bu modeli sıcak tutmuyor. Ürettiği şey model kartı — hangi özellikler uyumu
+  taşıyor, erken durdurma kaç tur seçti, kalibrasyon bandı ne kadar açtı.
+  Haftalık kayıt, yavaş bir değişimi hata büyümeden görünür kılar.
+
+## Hava sızıntısı deneyi — sonuç
+
+`reports/leakage_experiment.json`, 2050 ortak tahmin günü, üç varyantta
+aynı boru hattı, aynı saatler, aynı kalibrasyon (`lgbm_calibration_folds = 0`):
+
+| varyant | hava kaynağı | sızıntılı | MAPE | kapsama | avantaj |
+|---|---|---|---|---|---|
+| archive | ERA5 gerçekleşen | evet | %2,461 | %74,0 | +0,050 pp (+%2,0) |
+| analysis | geçmiş tahmin arşivi | evet | %2,481 | %73,9 | +0,029 pp (+%1,2) |
+| **forecast** | **o günkü tahmin koşusu** | **hayır** | **%2,511** | **%73,6** | — |
+
+**Sızıntı yalnızca %2,0 kazandırıyor.** Hedef günün sıcaklığını mükemmel
+bilmek, bu boru hattında görünür doğruluğa neredeyse hiçbir şey katmıyor.
+
+Bunu abartmamak gerekiyor, iki yönde birden:
+
+Küçümsememek gerek, çünkü bu rakam *bu değişken için, bu ufukta* küçük.
+Genel bir "sızıntı önemsizmiş" sonucu çıkmaz. Nitekim bu projedeki asıl
+sızıntı hava değildi: hedef tarafındaki sızıntıydı — D gününde üretilen bir
+satırın D+1 ile etiketlenmesi yüzünden `issue_date < B` filtresinin B gününün
+öğleden sonrasıyla eğitmesi. O, aynı kapıyla kapatıldı ve gerçek 15 satırın
+sızdığı testle kanıtlandı.
+
+Büyütmemek de gerek: %2 bir ölçüm, bir tez değil. Günlük yükte hava, saatlik
+şeklin yanında ikincil bir sürücü; takvim ve yük gecikmeleri işin çoğunu
+yapıyor. Deneyin değeri sayının büyüklüğünde değil, **ölçülmüş olmasında**:
+boru hattının dürüst olduğunu iddia etmek yerine, dürüst olmayan hâliyle
+arasındaki farkı tabloya koyuyor.
+
+Deneyin kendi sınırı da kayıtta: kapı, bir değerin *ne zaman* yayımlandığını
+dayatıyor, *neyin* ürettiğini değil. ERA5 değerlerini tahmin yuvasına koymak
+bu yüzden bütün kontrollerden geçiyor. Deney tam da bu yüzden bir test değil,
+bir rapor — test geçerdi.
+
+### Canlı yolu gerçek veriyle denerken çıkan hata: yarım saatler depolanıyordu
+
+Canlı tahmin yolunu 2026-12-02 tahminiyle denediğimde MAPE %13,5 çıktı —
+geriye dönük testin %2,44'üne karşı. Önce canlı yolda bir hata aradım;
+yoktu: taze kurulan özellikler saklanan matrisin aynı satırlarıyla **birebir
+aynı** (46 ortak sütun, sıfır fark), ve geriye dönük test de aynı gün için
+%12,04 veriyordu.
+
+Sorun tahminde değil, **gerçekleşen değerdeydi**. Serinin son saati
+(2026-12-03 10:00 UTC) 19.287 MWh okuyordu; bir hafta önce aynı saat 43.372
+MWh. Ülke çapında %56'lık bir düşüş olmadığına göre bu, **hâlâ dolmakta olan
+bir saat**. Depo 14:38 yerel saatte çekilmişti ve o saat 13:00 yereldi —
+rt-cons için ölçülmüş 1,70 saatlik yayın gecikmesinin tam içinde.
+
+Bu, depolandığı hâliyle iki yerden birden zarar verirdi: canlı skoru her gün
+zehirlerdi, ve ertesi sabahın özelliklerine sahte bir gecikme değeri
+beslerdi.
+
+Düzeltme `ingest/epias.drop_provisional`: yayın gecikmesinin içindeki satırlar
+depolanmıyor. Kural, sızıntı kapısının kullandığı **aynı sabiti** okuyor
+(`publication_lag_hours`), ikinci bir eşik uydurmuyor — gecikme yeniden
+ölçülürse ikisi birlikte hareket etsin. Atılan satırlar kaybolmuyor: revizyon
+penceresi onları bir sonraki koşuda, oturmuş hâlleriyle yeniden getiriyor.
+Kaç satırın atıldığı `IngestResult.provisional_dropped` ile raporlanıyor.
+
+`zero_is_missing` bunu yakalayamazdı: değer sıfır değil, normalin %44'ü.
+
+**Mevcut rapordaki etkisi:** o bir saat, puanlanan 33.830 saatin içinde;
+MAPE'ye katkısı yaklaşık 0,0016 puan. Bildirilen %2,441'in son hanesini
+oynatabilir, daha fazlasını değil. Her şeyi bunun için yeniden koşmadım;
+veri yeniden alındığında matris ve geriye dönük test birlikte tazelenecek.
+
+---
+
+## Faz 7 — N-HiTS karşılaştırması: tablosal model kazandı
+
+**Soru:** Gün öncesi saatlik yük tahmininde, derin bir dizi modeli
+(N-HiTS) tablosal gradyan artırmayı (LightGBM) yenebilir mi?
+
+**Kurulum:** Aynı sızıntı kapısı, aynı yuvarlanan köken walk-forward, aynı
+yeniden uyum sıklığı, aynı kantiller (P10/P50/P90). Pencere 2025-01-01 –
+2026-12-02, 701 gün. Yalnızca **iki modelin de tahmin verdiği** saatler
+puanlandı: N-HiTS, yeterli kesintisiz geçmiş bulamadığı 701 saatlik dilimi
+reddetti ve o saatler düşülmeseydi kolay bir altkümede yarışıyor olurdu.
+Üretilen dosya: `reports/headtohead_summary.json`, komut
+`loadforecast backtest --compare-nhits`.
+
+**Sonuç:** LightGBM her eksende kazandı — MAPE %2,285'e karşı %3,015, MAE
+917'ye karşı 1184 MWh, pinball 318,4'e karşı 463,8. Resmî EPİAŞ planına
+karşı beceri LightGBM'de +%20,2 iken N-HiTS'te **-%5,2**: yani N-HiTS,
+karşılaştırma tabanının da gerisinde kaldı.
+
+**Daha önemli bulgu aralıkta:** N-HiTS'in MQLoss ile eğitilmiş P10–P90
+bandı nominal %80'e karşı yalnızca **%43,6** kapsıyor, bant genişliği 1426
+MWh (LightGBM'de 3930). Yani nokta tahmini kötü olmakla kalmıyor, o kötü
+tahmine olduğundan çok daha fazla güveniyor. Bu, kalibrasyon açığının
+tablosal modele özgü bir kusur olmadığını da gösteriyor; LightGBM'de fold
+dışı kalibrasyonla kapatılan şey, burada hiç kapatılmamış hâliyle duruyor.
+
+**İş metriğinde:** basitleştirilmiş dengesizlik maliyetinde en iyi kaynak
+LightGBM; N-HiTS ondan %31,8, resmî EPİAŞ planı %22,9 pahalı. Yani N-HiTS
+burada da hem modelin hem tabanın gerisinde.
+
+**Neyi iddia etmiyorum:** Bu, "N-HiTS bu problem için kötüdür" değildir.
+N-HiTS mütevazı bir bütçeyle (500 adım, 336 saatlik girdi penceresi, erken
+durdurma) ve hava değişkenleri ağa verilmeden eğitildi; LightGBM ise tam
+özellik matrisini gördü. Dürüst karşılaştırma şudur: **benzer mühendislik
+emeğiyle**, tablosal model bu problemde kazanıyor. Günlük işin hangi modeli
+taşıyacağı sorusu da buydu.
+
+**Karar:** N-HiTS yalnızca karşılaştırmada kalır
+([ADR 0005](adr/0005-nhits-yalniz-karsilastirmada.md)). Günlük iş akışı
+torch indirmez.
+
+---
+
+## Faz 7 — geriye dönük testin kendisi de bir komut oldu
+
+**Bulunan açık:** `reports/backtest_summary.json` ve
+`data/processed/backtest_predictions.parquet` depoda duruyordu, ama onları
+üreten bir şey `src/` içinde **yoktu** — ikisi de commit edilmemiş
+betiklerden gelmişti. Okuyucu sayıları yalnızca bana güvenerek
+doğrulayabilirdi. `features.parquet` için kapatılan açığın aynısı.
+
+**Yapılan:** `backtest/runner.py` ve `loadforecast backtest`. Model listesi
+bilinçli olarak açık bir sözlük: yayımlanan bir karşılaştırmaya hangi
+modelin girdiği editoryal bir karardır, eklenti taramasıyla verilecek bir
+karar değil. `--compare-nhits` aynı ölçümü ayrı bir rapor dosyasına yazar;
+dört yıllık pencereyi iki yıllık olanla değiştirmesin diye `write_report`
+artık dosya adını parametre alıyor.
+
+**Yan bulgu:** Fiyat serileri `data/raw/epias/` altındadır, `data/raw/`
+altında değil. İlk yazımda yanlış kökten okudum ve fiyatlar boş döndü; bu
+sessizce iş metriğini düşürürdü. Şimdi boş seri açıkça uyarı veriyor,
+rapor da maliyet bölümü olmadan yazılıyor — eksikliği saklamadan.
