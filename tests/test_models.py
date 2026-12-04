@@ -518,3 +518,41 @@ class TestOutOfFoldCalibration:
         assert not model._oof.empty, "the premise: cross-fitting really ran"
         assert "hour_local" in model._oof.columns
         assert model.calibration_summary()["grouped_keys"] == 24
+
+    def test_a_weakly_trained_shadow_is_left_out(self, matrix: pd.DataFrame) -> None:
+        """Only blocks whose shadow resembles the real model are collected.
+
+        With three blocks the shadows see a third and two thirds of the
+        window. Measured, the third-of-the-window shadow demanded a band
+        roughly 30% wider than the two-thirds one at the same issuance, so
+        pooling it inflates the interval on both counts: a weaker model, and
+        in an expanding window an older regime.
+        """
+        pooled = LightGBMQuantile(
+            self._settings(3).model_copy(update={"lgbm_calibration_min_shadow_fraction": 0.0})
+        )
+        pooled.fit(matrix, QUANTILES)
+        guarded = LightGBMQuantile(
+            self._settings(3).model_copy(update={"lgbm_calibration_min_shadow_fraction": 0.5})
+        )
+        guarded.fit(matrix, QUANTILES)
+
+        assert not guarded._oof.empty, "the guard must not switch cross-fitting off"
+        assert len(guarded._oof) < len(pooled._oof)
+
+        def widening(model: LightGBMQuantile) -> float:
+            return model._shifts[0.9] - model._shifts[0.1]
+
+        assert widening(guarded) < widening(pooled)
+
+    def test_a_fraction_above_every_block_falls_back_to_the_tail(
+        self, matrix: pd.DataFrame
+    ) -> None:
+        # No shadow can see the whole window, so none qualifies; the model
+        # must still calibrate rather than ship an uncorrected interval.
+        model = LightGBMQuantile(
+            self._settings(3).model_copy(update={"lgbm_calibration_min_shadow_fraction": 1.0})
+        )
+        model.fit(matrix, QUANTILES)
+        assert model._oof.empty
+        assert model._shifts, "it must still calibrate, just on the tail"

@@ -1059,14 +1059,10 @@ Varsayılan **3 blok** (`lgbm_calibration_folds = 3`): kapsamayı nominalin
 belirgin biçimde zayıf bir model, ve `booster_shift` kurgusunda kaydırma p50'ye
 de uygulandığı için bu zayıflık nokta tahminine sızıyor.
 
-**Dürüst bedel — pinball.** 342,1'e karşı komşu kuyruğun 326,3'ü, %4,8 kötü.
-Pinball düzgün (proper) bir skor, yani bunu "kapsama düzeldi, gerisi teferruat"
-diye geçiştirmek doğru olmaz. Okuması şu: düz bir genişletme, aslında ihtiyacı
-olmayan saatlerde de aralığı açıyor; ortalama kapsamayı satın alıyor ama
-koşullu keskinlikten ödüyor. Yani bu tabloda ortalama kapsama ile keskinlik
-arasında gerçek bir değiş tokuş var ve biri seçildi. Önümüzdeki iş, saat bazlı
-koşullu kapsama: aralığı her saatte ayrı genişletmek, ortalamayı nominalde
-tutarken pinball'u da geri kazandırabilir. Ölçülmediği için iddia değil, not.
+Bu aşamada pinball bir bedel gibi görünüyordu: 342,1'e karşı komşu kuyruğun
+326,3'ü. Bunu "kapsama düzeldi, gerisi teferruat" diye geçiştirmedim, çünkü
+pinball düzgün (proper) bir skor. Takibi bir sonraki başlıkta; takas gerçek
+değilmiş, kurgudaki bir tutarsızlıkmış.
 
 Her iki kurgu da ayarın arkasında duruyor (`lgbm_calibration_folds = 0` komşu
 kuyruğa döner), karşılaştırma yeniden koşulabilsin.
@@ -1088,3 +1084,129 @@ kovalanmaya değer bir sessiz hataydı.
 kadar değer taşıdığı; kalibrasyon yöntemini onunla birlikte değiştirmek farkı
 atfedilemez hâle getirirdi. Yan fayda: fold başına dört yerine bir uyum, yani
 yarım sabah yerine yarım saat.
+
+### Yıl kırılımı: kapsama nominalin üstüne çıkıyor
+
+Tam pencere kapsaması %82,3 iyi görünüyordu, ama yıla göre ayırınca
+ortalamanın iki farklı rejimi gizlediği çıktı:
+
+| yıl | MAPE | kapsama | genişlik | pinball |
+|---|---|---|---|---|
+| 2023 | %2,881 | %79,2 | 3812 | 351,5 |
+| 2024 | %2,418 | %79,6 | 3523 | 342,6 |
+| 2025 | %2,328 | **%85,1** | 4128 | 328,9 |
+| 2026 | %2,254 | **%85,5** | 4048 | 320,9 |
+
+Dikkat çeken şey: MAPE düşerken **aralık genişliyor** (3523 → 4128 MWh).
+Model daha doğru hâle geliyor ama bandı daha da açıyor. Bu, kalibrasyonun
+modelden kopuk bir şeyi ölçtüğünün işareti.
+
+Bu kırılım artık `reports/backtest_summary.json` içinde `issue_year` olarak
+duruyor; bir düzeltme tek bir pencerede ölçülüp başkalarına uygulandığında,
+yıllar arası nasıl taşındığı raporun ortalamaya gömmemesi gereken bir özellik.
+
+### Mekanizma: en eski gölge model kalibre edileni temsil etmiyor
+
+Genişleyen eğitim penceresinde 3 blokla iki gölge model kuruluyor: biri
+pencerenin %33'üyle, diğeri %67'siyle eğitiliyor. Gerçek modelse %100'üyle.
+İki ihracat tarihinde doğrudan ölçtüm:
+
+| ihracat | gölge %33 bandı | gölge %67 bandı |
+|---|---|---|
+| 2024-06-01 | 1474 MWh | 1096 MWh |
+| 2026-06-01 | 1369 MWh | 1165 MWh |
+
+En eski gölge model her iki tarihte de daha geniş bant istiyor. İki nedeni
+birden var: az veriyle eğitildiği için zayıf, ve genişleyen pencerede en eski
+rejimi (2021–22 toparlanması, 2022 enerji krizi) görüyor. Pencere uzadıkça bu
+blok daha da eskiye uzanıyor — yıl kırılımındaki kayma tam olarak bu.
+
+Bu, kodda zaten yazılı olan ilkenin ta kendisi: `lgbm_calibration_min_block_days`
+"gölge model kalibre edilene benzemeli" diyor, ama yalnızca blok inceliği
+ucunda. Aynı ilkeyi öbür uçta da uygulamak gerekiyordu:
+`lgbm_calibration_min_shadow_fraction = 0.5` — pencerenin yarısından azını
+görmüş gölge modelin artıkları toplanmıyor.
+
+| pencere | varyant | MAPE | skill | kapsama | genişlik | pinball | süre |
+|---|---|---|---|---|---|---|---|
+| geliştirme 2024 | her blok havuzda | %2,437 | +%29,8 | %80,1 | 3485 | 342,1 | 86 s |
+| geliştirme 2024 | **gölge ≥ %50** | **%2,359** | **+%32,1** | **%80,4** | 3394 | **324,5** | 63 s |
+| aşım 2025–26 | her blok havuzda | %2,282 | +%20,3 | %85,7 | 3974 | 320,6 | 313 s |
+| aşım 2025–26 | **gölge ≥ %50** | %2,285 | +%20,2 | **%83,9** | 3930 | **318,4** | 175 s |
+
+Seçim geliştirme penceresinde yapıldı ve orada her eksende iyileşme var —
+pinball 324,5'e indi, yani **komşu kuyruğun 326,3'ünün de altında**. Bir
+önceki başlıkta "dürüst bedel" diye yazdığım takas gerçek bir takas değilmiş;
+eşlenmemiş gölge modellerden gelen bir kusurmuş. Düzeltilince hem kapsama
+nominalde kalıyor hem keskinlik geri geliyor. Yan fayda: %40 daha hızlı,
+çünkü bir gölge model daha az kuruluyor.
+
+**Kalan açık, kapatılmadan bildiriliyor.** 2025–26'da kapsama %85,7'den
+%83,9'a indi ama hâlâ nominal %80'in üstünde. Kalan mekanizma muhtemelen aynı
+kökten: genişleyen pencere eski rejimi taşımaya devam ediyor. Sıradaki kaldıraç
+sabit uzunlukta kayan eğitim penceresi; ölçülmediği için iddia değil, not.
+Yönü de kayda değer: nominalin **üstünde** kapsama, olduğundan emin görünmek
+değil, fazla ihtiyatlı görünmektir — altında kalmaktan daha az tehlikeli.
+
+### Tek sayının gizlediği: bant doğru genişlikte ama yanlış yerde
+
+`docs/img/kalibrasyon.png` P10–P90 kapsamasının söylemediğini gösterdi.
+Kantil bazında gözlenen aşılmama oranları:
+
+| nominal | gözlenen |
+|---|---|
+| %10 | %5,5 |
+| %50 | **%39,5** |
+| %90 | %87,9 |
+
+Kapsama %87,9 − %5,5 = %82,4, yani bildirilen rakamla tutarlı. Ama medyanın
+altında kalan gözlem oranı %39,5: gerçekleşen, p50'yi vakaların %60,5'inde
+**aşıyor**. Bant yeterince geniş, yanlış yerde duruyor — model sistematik
+olarak düşük tahmin ediyor. Tek bir kapsama sayısına bakarak bu görünmezdi;
+güvenilirlik eğrisi tam da bunun için çiziliyor.
+
+Gölge payı koruması konduktan sonra aynı ölçüm:
+
+| nominal | önce | sonra |
+|---|---|---|
+| %10 | %5,5 | %8,1 |
+| %50 | %39,5 | **%46,4** |
+| %90 | %87,9 | %88,6 |
+
+Medyan yanlılığının büyük kısmı aynı düzeltmeyle gitti, ve bu hipotezi
+doğruluyor: zayıf gölge model büyüyen bir seriyi sistematik olarak düşük
+tahmin ediyor, artık dağılımı da bu yüzden kayıyordu. Kalan sapma (%46,4,
+nominal %50) kayda geçiyor; kapatılmadı.
+
+### Faz 5 kapanış ölçümleri
+
+`reports/backtest_summary.json`, 2023-01-01 → 2026-12-02, 1410 ihracat günü:
+
+| ölçüt | LightGBM | mevsimsel naive | resmi EPİAŞ |
+|---|---|---|---|
+| MAPE | **%2,441** | %5,171 | %3,007 |
+| kapsama (nominal %80) | %80,5 | %76,4 | — |
+| pinball | 330,2 | 693,8 | — |
+| kesişme | %0,00 | %0,00 | — |
+| resmiye karşı skill | **+%18,8** | −%72,0 | — |
+
+Dengesizlik maliyeti (ortak saatler, basitleştirilmiş): LightGBM 15,54 milyar
+TRY, resmi plan 19,42 milyar TRY (+%24,9), mevsimsel naive 33,98 milyar TRY.
+Hata MWh'i başına maliyet 484,6'ya karşı 491,9 — yani üstünlük neredeyse
+tamamen **daha az hatalı MWh**'den geliyor, hataların daha ucuz saatlere
+denk gelmesinden değil.
+
+Yıla göre kapsama, kapatılmayan açık olarak:
+
+| yıl | MAPE | kapsama | genişlik |
+|---|---|---|---|
+| 2023 | %2,854 | %74,9 | 3523 |
+| 2024 | %2,326 | %79,9 | 3416 |
+| 2025 | %2,307 | %84,3 | 4110 |
+| 2026 | %2,260 | %83,1 | 3974 |
+
+Tam pencerede %80,5 nominalin tam üstünde, ama yıllar ±5 puan aralığa
+yayılıyor. Ortalama doğru, rejimler değil. 2023 koruma konduktan sonra
+geriledi (%79,2 → %74,9): o yıl eğitim penceresi en kısa olduğu için
+koruma tek bir küçük bloğu bırakıyor ve bant daralıyor. Bunu, sonraki
+yıllardaki kazanç karşılığında kabul edilmiş bir takas olarak bildiriyorum.

@@ -191,17 +191,17 @@ def walk_forward(
 
 
 def _model_detail(model: Forecaster) -> dict[str, object]:
-    """Whatever the model wants recorded about a fit, without knowing which it is."""
-    detail: dict[str, object] = {}
-    rounds = getattr(model, "_best_rounds", None)
-    if rounds:
-        detail["best_rounds"] = {str(key): value for key, value in sorted(rounds.items())}
-    shifts = getattr(model, "_shifts", None)
-    if shifts:
-        detail["quantile_shifts_mwh"] = {
-            str(key): round(value, 2) for key, value in sorted(shifts.items())
-        }
-    return detail
+    """Whatever the model wants recorded about a fit, without knowing which it is.
+
+    Each model answers for itself through an optional ``detail()``. Reading
+    private attributes from here instead would be a branch per model wearing a
+    getattr, and the branch for the model nobody runs any more is the one that
+    rots unnoticed -- the thing the Forecaster protocol exists to avoid.
+    """
+    reporter = getattr(model, "detail", None)
+    if not callable(reporter):
+        return {}
+    return dict(reporter())
 
 
 def _empty_predictions(matrix: pd.DataFrame, quantiles: Sequence[float]) -> pd.DataFrame:

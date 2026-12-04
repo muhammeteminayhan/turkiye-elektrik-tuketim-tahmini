@@ -203,6 +203,18 @@ class LightGBMQuantile:
             ]
             if earlier.empty or held.empty:
                 continue
+            # A shadow model that saw a small share of the window is not the
+            # model being calibrated, and with an expanding window it is also
+            # trained on the oldest regime. Its residuals inflate the band on
+            # both counts, so they are left out rather than pooled in.
+            seen = len(earlier["issue_date"].unique()) / len(issue_dates)
+            if seen < self.settings.lgbm_calibration_min_shadow_fraction:
+                logger.debug(
+                    "skipping block %d: its shadow saw %.0f%% of the window",
+                    index,
+                    seen * 100,
+                )
+                continue
             shadow = LightGBMQuantile(self.settings)
             shadow._features = self._features
             shadow._categories = self._categories
@@ -410,6 +422,20 @@ class LightGBMQuantile:
         # tail, and _split warned. Returning the raw boosters is the honest
         # fallback rather than a silent zero correction.
         return sort_quantiles(raw, quantiles)
+
+    def detail(self) -> dict[str, object]:
+        """What the fold record carries about this fit."""
+        detail: dict[str, object] = {}
+        if self._best_rounds:
+            detail["best_rounds"] = {
+                str(key): value for key, value in sorted(self._best_rounds.items())
+            }
+        if self._shifts:
+            detail["quantile_shifts_mwh"] = {
+                str(key): round(value, 2) for key, value in sorted(self._shifts.items())
+            }
+        detail["calibration_rows"] = len(self._oof)
+        return detail
 
     def calibration_summary(self) -> dict[str, object]:
         """What the calibration step produced, for the log and the report."""

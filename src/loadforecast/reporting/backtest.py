@@ -43,7 +43,13 @@ MODEL_COLUMN = "model"
 STALENESS_EDGES: tuple[int, ...] = (-1, 6, 13, 20, 29)
 STALENESS_LABELS: tuple[str, ...] = ("0-6", "7-13", "14-20", "21-29")
 
-BREAKDOWN_KEYS: tuple[str, ...] = ("hour_local", "day_kind", "season", "staleness_bucket")
+BREAKDOWN_KEYS: tuple[str, ...] = (
+    "hour_local",
+    "day_kind",
+    "season",
+    "staleness_bucket",
+    "issue_year",
+)
 
 
 def _jsonable(value: object) -> object:
@@ -78,6 +84,11 @@ def prepare(
 ) -> pd.DataFrame:
     """Add the grouping keys and, when prices are given, the spread."""
     frame = with_breakdown_keys(predictions)
+    # The calibration correction is measured on one window and applied to
+    # others, so how well it travels across years is a property the report
+    # has to expose rather than average away.
+    if "issue_date" in frame.columns:
+        frame["issue_year"] = pd.to_datetime(frame["issue_date"]).dt.year
     if "staleness_days" in frame.columns:
         frame["staleness_bucket"] = pd.cut(
             frame["staleness_days"],

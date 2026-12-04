@@ -275,6 +275,14 @@ class Settings(BaseSettings):
     #: A flat widening buys average coverage on hours that did not need it,
     #: and pinball charges for that -- recorded rather than argued away.
     lgbm_calibration_folds: int = Field(default=3, ge=0)
+    #: Least share of the fitting window a shadow model must have seen for
+    #: its residuals to be collected. The same principle as the minimum block
+    #: thickness below, applied at the other end: with an expanding window the
+    #: earliest shadow model trains on a small fraction of the data, so its
+    #: residuals describe a weaker model and an older regime. Measured at two
+    #: issuance dates, the 33% shadow demanded a wider band than the 67% one
+    #: -- 1474 against 1096 MWh in 2024, 1369 against 1165 MWh in 2026.
+    lgbm_calibration_min_shadow_fraction: float = Field(default=0.5, ge=0.0, le=1.0)
     #: Fewest issuance days a cross-fitting block may hold. A block thinner
     #: than this would have its shadow model trained on a fortnight, whose
     #: residuals describe that model rather than the one being calibrated.
@@ -284,6 +292,24 @@ class Settings(BaseSettings):
     #: Thinner groups than this fall back to the pooled residuals rather than
     #: estimating a tail quantile from a handful of points.
     lgbm_calibration_min_group: int = Field(default=20, ge=1)
+
+    # --- N-HiTS -------------------------------------------------------
+    # Measured against LightGBM in the backtest only. The daily forecast job
+    # stays tabular so the workflow does not install torch every morning.
+    #: Hours of history each window shows the network. Two weeks carries the
+    #: daily and weekly shape the Turkish load curve is built from.
+    nhits_input_size_hours: int = Field(default=336, ge=24)
+    #: Optimisation steps per fit. Deliberately modest: 47 folds are refitted
+    #: in the backtest, and the comparison is about whether a sequence model
+    #: reaches the tabular one, not about winning a tuning contest.
+    nhits_max_steps: int = Field(default=500, ge=1)
+    #: Hours held out at the end of the fit window for early stopping.
+    nhits_validation_hours: int = Field(default=24 * 30, ge=0)
+    #: Validation checks and the patience counted in those checks.
+    nhits_val_check_steps: int = Field(default=50, ge=1)
+    nhits_early_stop_patience: int = Field(default=5, ge=-1)
+    #: Fixed so a rerun reproduces the reported numbers.
+    nhits_random_seed: int = 7
 
     #: Both tails are 30 days because longer ones were measured to cost more
     #: than they bought. Holding out the freshest data starves the fit: with
