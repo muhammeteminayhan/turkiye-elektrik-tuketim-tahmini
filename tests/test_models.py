@@ -372,3 +372,149 @@ class TestWalkForward:
         )
         assert result.predictions["p50"].notna().all()
         assert "best_rounds" in result.fold_table.columns
+
+
+class TestCalibrationConstructions:
+    """The three ways the interval can be built, and the switch between them."""
+
+    def test_booster_shift_is_the_default(self, matrix: pd.DataFrame) -> None:
+        model = LightGBMQuantile()
+        model.fit(matrix, QUANTILES)
+        assert model.calibration_summary()["method"] == "booster_shift"
+        assert set(model._shifts) == set(QUANTILES)
+        assert not model._pooled_offsets
+
+    def test_median_residual_anchors_on_the_median(self, matrix: pd.DataFrame) -> None:
+        settings = get_settings().model_copy(update={"lgbm_interval_method": "median_residual"})
+        model = LightGBMQuantile(settings)
+        model.fit(matrix, QUANTILES)
+        assert set(model._pooled_offsets) == set(QUANTILES)
+        assert not model._shifts
+        head = matrix.head(24)
+        raw = model._raw_predict(head, QUANTILES)
+        predicted = model.predict(head, QUANTILES)
+        expected = raw["p50"] + model._pooled_offsets[0.1]
+        assert predicted["p10"].to_numpy() == pytest.approx(expected.to_numpy())
+
+    def test_grouped_offsets_vary_by_hour(self, matrix: pd.DataFrame) -> None:
+        settings = get_settings().model_copy(
+            update={
+                "lgbm_interval_method": "median_residual",
+                "lgbm_calibration_group": "hour_local",
+                "lgbm_calibration_min_group": 5,
+            }
+        )
+        model = LightGBMQuantile(settings)
+        model.fit(matrix, QUANTILES)
+        assert model.calibration_summary()["grouped_keys"] == 24
+        widths = model.predict(matrix.head(24), QUANTILES)
+        assert (widths["p90"] - widths["p10"]).nunique() > 1
+
+    def test_a_thin_group_falls_back_to_the_pooled_offset(self, matrix: pd.DataFrame) -> None:
+        settings = get_settings().model_copy(
+            update={
+                "lgbm_interval_method": "median_residual",
+                "lgbm_calibration_group": "hour_local",
+                "lgbm_calibration_min_group": 10_000,
+            }
+        )
+        model = LightGBMQuantile(settings)
+        model.fit(matrix, QUANTILES)
+        # Estimating a tail quantile from a handful of points is worse than
+        # pooling, so no group qualifies and every row gets the pooled value.
+        assert model.calibration_summary()["grouped_keys"] == 0
+        offsets = model._offset_vector(matrix.head(24), 0.1)
+        assert np.allclose(offsets, model._pooled_offsets[0.1])
+
+    def test_an_uncalibrated_model_returns_the_raw_boosters(self, matrix: pd.DataFrame) -> None:
+        settings = get_settings().model_copy(
+            update={"lgbm_validation_days": 0, "lgbm_calibration_days": 0}
+        )
+        model = LightGBMQuantile(settings)
+        model.fit(matrix, QUANTILES)
+        head = matrix.head(24)
+        raw = sort_quantiles(model._raw_predict(head, QUANTILES), QUANTILES)
+        assert model.predict(head, QUANTILES)["p10"].to_numpy() == pytest.approx(
+            raw["p10"].to_numpy()
+        )
+
+
+class TestOutOfFoldCalibration:
+    """Cross-fitting replaces calendar distance with genuine out-of-sample rows."""
+
+    def _settings(self, blocks: int):
+        return get_settings().model_copy(update={"lgbm_calibration_folds": blocks})
+
+    def test_cross_fitting_collects_held_out_rows(self, matrix: pd.DataFrame) -> None:
+        model = LightGBMQuantile(self._settings(3))
+        model.fit(matrix, QUANTILES)
+        assert not model._oof.empty
+        assert TARGET_COLUMN in model._oof.columns
+        assert {"p10", "p50", "p90"}.issubset(model._oof.columns)
+
+    def test_zero_blocks_keeps_the_adjacent_tail(self, matrix: pd.DataFrame) -> None:
+        model = LightGBMQuantile(self._settings(0))
+        model.fit(matrix, QUANTILES)
+        assert model._oof.empty
+
+    def test_blocks_too_thin_fall_back_to_the_adjacent_tail(self) -> None:
+        # Splitting 190 fitting days fifty ways gives blocks of three days,
+        # whose shadow models would describe something much weaker than the
+        # model being calibrated.
+        model = LightGBMQuantile(self._settings(50))
+        model.fit(_matrix(days=250), QUANTILES)
+        assert model._oof.empty
+        assert model._shifts, "it must still calibrate, just on the tail"
+
+    def test_cross_fitting_without_a_fit_is_refused(self, matrix: pd.DataFrame) -> None:
+        model = LightGBMQuantile(self._settings(3))
+        with pytest.raises(ValueError, match="feature list"):
+            model._out_of_fold_residuals(matrix, QUANTILES)
+
+    def test_out_of_fold_residuals_demand_a_wider_interval(self, matrix: pd.DataFrame) -> None:
+        """The measured reason cross-fitting exists.
+
+        The adjacent calibration tail sits beside the rows the boosters were
+        early-stopped on, so its residuals are optimistically small. Genuine
+        out-of-sample residuals are wider, and the correction they imply is
+        correspondingly larger. If this ever stopped holding, the adjacent
+        tail would be the better choice and this code should go.
+        """
+        adjacent = LightGBMQuantile(self._settings(0))
+        adjacent.fit(matrix, QUANTILES)
+        crossed = LightGBMQuantile(self._settings(3))
+        crossed.fit(matrix, QUANTILES)
+
+        def widening(model: LightGBMQuantile) -> float:
+            return model._shifts[0.9] - model._shifts[0.1]
+
+        assert widening(crossed) > widening(adjacent)
+
+    def test_the_summary_records_which_construction_ran(self, matrix: pd.DataFrame) -> None:
+        model = LightGBMQuantile(self._settings(3))
+        model.fit(matrix, QUANTILES)
+        summary = model.calibration_summary()
+        assert summary["method"] == "booster_shift"
+        assert set(summary["corrections_mwh"]) == {"0.1", "0.5", "0.9"}
+
+    def test_grouping_survives_cross_fitting(self, matrix: pd.DataFrame) -> None:
+        """The two calibration settings must compose, not cancel.
+
+        _calibrate groups on a column of the residual frame. Cross-fitting
+        builds that frame itself, so a grouping column it failed to carry
+        through would turn lgbm_calibration_group off with no warning -- the
+        caller would set it, read no error, and get pooled offsets.
+        """
+        settings = get_settings().model_copy(
+            update={
+                "lgbm_calibration_folds": 3,
+                "lgbm_interval_method": "median_residual",
+                "lgbm_calibration_group": "hour_local",
+                "lgbm_calibration_min_group": 5,
+            }
+        )
+        model = LightGBMQuantile(settings)
+        model.fit(matrix, QUANTILES)
+        assert not model._oof.empty, "the premise: cross-fitting really ran"
+        assert "hour_local" in model._oof.columns
+        assert model.calibration_summary()["grouped_keys"] == 24

@@ -240,6 +240,51 @@ class Settings(BaseSettings):
     #: spent selecting the number of rounds.
     lgbm_calibration_days: int = Field(default=30, ge=0)
 
+    #: Column the calibration residuals are grouped by, or None to pool them.
+    #: Grouped by local hour because the residual spread is strongly
+    #: hour-dependent: measured over the backtest, the spread needed at 14:00
+    #: is 3873 MWh against 2029 MWh at 04:00. A pooled offset is too wide
+    #: overnight and too narrow across the afternoon.
+    #: How the interval is built from the calibration tail. Both were
+    #: measured over the same 18 folds; see docs/DECISIONS.md.
+    #:   booster_shift  - shift each booster quantile by the quantile of its
+    #:                    own residuals, keeping the booster's conditional
+    #:                    shape. Measured best and therefore the default.
+    #:   median_residual - replace the outer quantiles with the median plus
+    #:                    residual quantiles. Looked best against an oracle
+    #:                    computed on the test set and generalised worse from
+    #:                    a held-out tail, which is the whole lesson.
+    lgbm_interval_method: str = "booster_shift"
+    #: Blocks used to collect out-of-fold calibration residuals, or 0 to
+    #: calibrate on the single tail adjacent to the fit window. The adjacent
+    #: tail sits right beside the rows the boosters were early-stopped on, so
+    #: its residuals are optimistically small however far away it is in days
+    #: -- measured: shortening the retrain cadence from 30 to 7 days moved
+    #: mean staleness from 14.2 to 3.0 days and left coverage unchanged at
+    #: about 75%. Cross-fitting replaces calendar distance with genuine
+    #: out-of-sample residuals, at the cost of one extra fit per block.
+    #: Measured over 2024 (nominal coverage 80%), blocks 0/2/3/4:
+    #:   coverage 75.9 / 79.1 / 80.1 / 79.3 %
+    #:   MAPE      2.447 / 2.566 / 2.437 / 2.530 %
+    #:   pinball   326.3 / 357.1 / 342.1 / 353.9
+    #:   fit secs     38 /    84 /   167 /   109
+    #: 3 is the default: it is the only setting whose coverage lands on
+    #: nominal, and it costs no accuracy. 2 blocks trains each shadow model on
+    #: half the window, so its own weakness leaks into the median shift. The
+    #: honest price of 3 is pinball: 342.1 against the adjacent tail's 326.3.
+    #: A flat widening buys average coverage on hours that did not need it,
+    #: and pinball charges for that -- recorded rather than argued away.
+    lgbm_calibration_folds: int = Field(default=3, ge=0)
+    #: Fewest issuance days a cross-fitting block may hold. A block thinner
+    #: than this would have its shadow model trained on a fortnight, whose
+    #: residuals describe that model rather than the one being calibrated.
+    lgbm_calibration_min_block_days: int = Field(default=14, ge=1)
+    #: Column the median_residual offsets are grouped by, or None to pool.
+    lgbm_calibration_group: str | None = None
+    #: Thinner groups than this fall back to the pooled residuals rather than
+    #: estimating a tail quantile from a handful of points.
+    lgbm_calibration_min_group: int = Field(default=20, ge=1)
+
     #: Both tails are 30 days because longer ones were measured to cost more
     #: than they bought. Holding out the freshest data starves the fit: with
     #: 120-day tails the fit window ended eight months before the test and

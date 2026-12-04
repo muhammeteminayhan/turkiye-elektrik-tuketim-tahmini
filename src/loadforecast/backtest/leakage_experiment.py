@@ -114,9 +114,20 @@ def run_experiment(
     settings: Settings | None = None,
     end: date | None = None,
     inputs: FeatureInputs | None = None,
+    hold_calibration_constant: bool = True,
 ) -> dict[str, object]:
-    """Score every variant on identical hours and report the gap."""
+    """Score every variant on identical hours and report the gap.
+
+    ``hold_calibration_constant`` turns off cross-fitted calibration for all
+    three variants. The experiment asks what the *weather source* is worth, so
+    the calibration treatment is held fixed rather than varied alongside it;
+    identical treatment on identical hours is what makes the difference
+    attributable. It also keeps the run to one fit per fold instead of four,
+    which is the difference between half an hour and half a morning.
+    """
     settings = settings or get_settings()
+    if hold_calibration_constant:
+        settings = settings.model_copy(update={"lgbm_calibration_folds": 0})
     quantiles = tuple(quantiles or settings.quantiles)
     base = inputs or FeatureInputs.load()
     last = end or (base.consumption.index.max().date())
@@ -184,12 +195,13 @@ def _summarise(
         )
     return {
         "note": (
-            "Identical pipeline, identical scored hours; only the target-day "
-            "temperature source differs. The cutoff gate enforces when a value "
-            "was publishable, not what produced it, so these substitutions pass "
-            "every check - which is why the comparison is reported rather than "
-            "left to a test."
+            "Identical pipeline, identical scored hours, identical calibration "
+            "treatment; only the target-day temperature source differs. The "
+            "cutoff gate enforces when a value was publishable, not what "
+            "produced it, so these substitutions pass every check - which is "
+            "why the comparison is reported rather than left to a test."
         ),
+        "calibration_folds": settings.lgbm_calibration_folds,
         "window": {
             "issuance_days_shared": len(shared),
             "first_issue_date": shared[0].isoformat(),

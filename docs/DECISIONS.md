@@ -942,3 +942,149 @@ Deneyin üç varyantı da **dürüst varyantın sunabildiği saatlerde** puanlan
 Tahmin ürününün 22 günlük kesintisini sızdıran varyantlara bırakmak, onlara
 22 fazladan kış günü vermek olurdu; karşılaştırmayı bilgi değil örneklem
 belirlerdi.
+
+## Kontrol noktası 2 sonrası — kalibrasyon soruşturması
+
+Kullanıcı önceliği "kalibrasyonu düzelt" olarak belirledi (kapsama %73,6,
+nominal %80). Soruşturma üç adımda yürüdü ve ilk **iki hipotez de çürüdü**.
+Negatif sonuçları da kaydediyorum, çünkü hangi açıklamanın yanlış olduğunu
+bilmek bir sonraki kişi için en az doğru açıklama kadar değerli.
+
+### Teşhis: aralık fazla dar değil, yanlış konumlanmış
+
+Saatlik ölçüm bunu gösterdi. Gereken artık yayılımının mevcut genişliğe oranı:
+
+| yerel saat | kapsama | genişlik | gereken/mevcut |
+|---|---|---|---|
+| 02–05 | %75,6–77,6 | ~3000 MWh | 0,66–0,73 |
+| 11–17 | **%65,7–69,7** | ~3800 MWh | 0,93–1,01 |
+
+Yani gece aralık fazla geniş, öğleden sonra genişlik doğru ama kapsama 15
+puan düşük. Genişlik sorunu değil, konum sorunu.
+
+Test kümesinde hesaplanan bir "oracle" kaydırma %80 kapsamayı **daha dar** bir
+aralıkla tutuyordu: 3045 MWh (global) ve 2941 MWh (saat-bazlı), mevcut 3393
+MWh'e karşı. Buna karşılık mevcut aralığı ölçeklemek pahalıydı: ×1,2 ile %80,1
+kapsama ama 4072 MWh.
+
+### Çürüyen 1. hipotez: aralığı p50 + artık kantillerinden kur
+
+Oracle bunu açıkça işaret ediyordu, uyguladım. Aynı 18 fold'da ölçüm:
+
+| kurgu | MAPE | skill | kapsama | genişlik | pinball |
+|---|---|---|---|---|---|
+| **booster_shift (mevcut)** | 2,837 | +%11,7 | **%73,0** | 3480 | **351,8** |
+| median_residual (havuz) | 2,839 | +%11,6 | %70,7 | 2642 | 355,7 |
+| median_residual (saatlik) | 2,823 | +%12,1 | %65,9 | 2412 | 354,1 |
+
+Mevcut yöntem hem kapsamada hem pinball'da kazandı. **Dersin kendisi oracle
+hakkında:** oracle test kümesinin kendisinde hesaplanır, yayın anında yoktur.
+30 günlük kalibrasyon kuyruğu aynı bilgiyi taşımıyor, dolayısıyla ondan
+türetilen aralık fazla dar çıkıyor. Saat-bazlı olması daha da kötü, çünkü saat
+başına ~30 gözlemden %10 kantili hem gürültülü hem içe doğru yanlı.
+
+Sonuç: boosterların koşullu **şekli** yerini hak ediyor. Her iki kurgu da
+`lgbm_interval_method` arkasında duruyor ki karşılaştırma yeniden koşulabilsin.
+
+### Çürüyen 2. hipotez: daha sık yeniden eğit
+
+Ölçülmüş neden "yayılım bayatlıkla büyüyor" olduğu için kadansı düşürmek
+doğrudan nedeni hedefliyordu. 2024 yılı, aynı veri:
+
+| kadans | fold | MAPE | skill | kapsama | ort. bayatlık |
+|---|---|---|---|---|---|
+| 30 | 12 | 2,447 | +%29,5 | %75,9 | 14,2 g |
+| 14 | 25 | 2,404 | +%30,8 | %75,4 | 6,5 g |
+| 7 | 50 | 2,407 | +%30,7 | **%75,0** | 3,0 g |
+
+Bayatlık 14,2 günden 3,0 güne indi ve **kapsama kılını kıpırdatmadı** (hatta
+bir tutam geriledi). MAPE ve pinball hafifçe iyileşti. Yani fold-içi bayatlık
+genel açığın nedeni değildi.
+
+### Gerçek mekanizma: kalibrasyon kuyruğu seçim sürecinin yanında
+
+Takvim mesafesi sorun değilse, sorun kuyruğun **nereye komşu** olduğu olmalı.
+Kalibrasyon kuyruğu, boosterların erken durdurmayla seçildiği doğrulama
+kuyruğunun hemen bitişiğinde. Oradaki artıklar, takvimde ne kadar uzak olursa
+olsun, modelin seçim sürecine yakın oldukları için iyimser biçimde küçük.
+
+Ölçüm bunu doğruladı. Aynı eğitim penceresinde türetilen kaydırmalar:
+
+| kalibrasyon kaynağı | p10 kaydırma | p90 kaydırma | toplam genişletme |
+|---|---|---|---|
+| komşu kuyruk (30 gün) | −388 MWh | +476 MWh | 864 MWh |
+| fold-dışı (3 blok) | −1040 MWh | +818 MWh | **1858 MWh** |
+
+Gerçek örneklem-dışı artıklar iki kattan fazla geniş aralık istiyor. Çözüm bu
+yüzden takvim mesafesi değil, **fold-dışı çapraz kalibrasyon**: eğitim
+penceresi zaman sıralı bloklara bölünüyor, her blok kendisinden öncekilerle
+eğitilmiş bir gölge modelle tahmin ediliyor, artıklar oradan toplanıyor.
+Gölge modeller `_train_boosters`'ı ve donmuş kategori düzeylerini paylaşıyor;
+farklı kurulsalardı artıkları kalibre edilen modeli değil başka bir modeli
+tarif ederdi.
+
+Blok kalınlığı için koruma var (`lgbm_calibration_min_block_days`): üç günlük
+bloklar gölge modeli bir iki haftayla eğitir, onun artıkları da çok daha zayıf
+bir modeli tarif eder. Çok inceyse komşu kuyruğa düşülüyor ve uyarı veriliyor.
+
+### Gölge modelin tur sayısı eşlenmeli
+
+İlk fold-dışı denemesi kapsamayı nominal %80'in **üstüne**, %84,7'ye taşıdı.
+Nedeni aşırı düzeltme değil, eşlenmemiş kurgu: gerçek model doğrulama kuyruğu
+üzerinde erken durdurmayla ~170–334 tura inerken, gölge modellerin doğrulama
+kümesi olmadığı için 600 turun tamamını koşuyorlardı. Daha uzun eğitilmiş bir
+model eğitim verisine daha sıkı oturur, artıkları da kalibre edilen modelin
+artıklarından sistematik olarak farklı çıkar.
+
+Düzeltme: `_train_boosters` bir `rounds` parametresi aldı, gölge modeller
+gerçek modelin `_best_rounds` değerini kullanıyor. Kapsama %84,7'den %79,1'e
+indi — yani sapma, yöntemin değil kurulumun hatasıydı.
+
+### Blok sayısı: ölçülmüş seçim
+
+2024 penceresi, nominal kapsama %80, aynı foldlar:
+
+| kalibrasyon | MAPE | skill | kapsama | genişlik | pinball | süre |
+|---|---|---|---|---|---|---|
+| komşu kuyruk | %2,447 | +%29,5 | %75,9 | 3344 | 326,3 | 38 s |
+| fold-dışı, 2 blok | %2,566 | +%26,1 | %79,1 | 3501 | 357,1 | 84 s |
+| **fold-dışı, 3 blok** | **%2,437** | **+%29,8** | **%80,1** | 3485 | 342,1 | 167 s |
+| fold-dışı, 4 blok | %2,530 | +%27,1 | %79,3 | 3493 | 353,9 | 109 s |
+
+Varsayılan **3 blok** (`lgbm_calibration_folds = 3`): kapsamayı nominalin
+üstüne taşıyan tek ayar ve nokta doğruluğundan hiçbir şey almıyor — MAPE
+2,437, komşu kuyruğun 2,447'sinden bir tutam daha iyi.
+
+2 blok neden daha kötü: tek gölge model pencerenin yarısıyla eğitiliyor, yani
+belirgin biçimde zayıf bir model, ve `booster_shift` kurgusunda kaydırma p50'ye
+de uygulandığı için bu zayıflık nokta tahminine sızıyor.
+
+**Dürüst bedel — pinball.** 342,1'e karşı komşu kuyruğun 326,3'ü, %4,8 kötü.
+Pinball düzgün (proper) bir skor, yani bunu "kapsama düzeldi, gerisi teferruat"
+diye geçiştirmek doğru olmaz. Okuması şu: düz bir genişletme, aslında ihtiyacı
+olmayan saatlerde de aralığı açıyor; ortalama kapsamayı satın alıyor ama
+koşullu keskinlikten ödüyor. Yani bu tabloda ortalama kapsama ile keskinlik
+arasında gerçek bir değiş tokuş var ve biri seçildi. Önümüzdeki iş, saat bazlı
+koşullu kapsama: aralığı her saatte ayrı genişletmek, ortalamayı nominalde
+tutarken pinball'u da geri kazandırabilir. Ölçülmediği için iddia değil, not.
+
+Her iki kurgu da ayarın arkasında duruyor (`lgbm_calibration_folds = 0` komşu
+kuyruğa döner), karşılaştırma yeniden koşulabilsin.
+
+### İki kalibrasyon ayarı birbirini iptal ediyordu
+
+Fold-dışı yol artık çerçevesini kendisi kuruyor ve `hour_local` sütununu
+taşımıyordu; `_calibrate` ise gruplamayı o çerçevenin bir sütunu üzerinden
+yapıyor. Sonuç: çapraz kalibrasyon açıkken `lgbm_calibration_group` **hiçbir
+uyarı vermeden** devre dışı kalıyordu — çağıran ayarı veriyor, hata almıyor,
+havuzlanmış kaymaları alıyordu. Sütun artık taşınıyor ve bunu sabitleyen bir
+test var (`test_grouping_survives_cross_fitting`). Bu, testi gevşetmek yerine
+kovalanmaya değer bir sessiz hataydı.
+
+### Sızıntı deneyinde kalibrasyon sabit tutuluyor
+
+`run_experiment(hold_calibration_constant=True)` üç varyantta da
+`lgbm_calibration_folds = 0` kullanıyor. Deneyin sorusu *hava kaynağının* ne
+kadar değer taşıdığı; kalibrasyon yöntemini onunla birlikte değiştirmek farkı
+atfedilemez hâle getirirdi. Yan fayda: fold başına dört yerine bir uyum, yani
+yarım sabah yerine yarım saat.
