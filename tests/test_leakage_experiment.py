@@ -166,3 +166,52 @@ class TestSummarise:
         )
         labels = {row["variant"]: row["leaky"] for row in summary["variants"]}
         assert labels == {"archive": True, "analysis": True, "forecast": False}
+
+
+class TestReportWriter:
+    """The writer is tested without running the experiment behind it.
+
+    A real run fits the model 141 times. What can break here is the file
+    handling and the stamping, so that is what is exercised; the experiment
+    itself is covered by the tests above.
+    """
+
+    def test_the_report_lands_where_the_readme_looks(self, tmp_path, monkeypatch) -> None:
+        from loadforecast.reporting import leakage
+
+        monkeypatch.setattr(
+            leakage, "run_experiment", lambda **kwargs: {"variants": [], "note": "stub"}
+        )
+        path = leakage.run(root=tmp_path)
+        assert path.name == leakage.REPORT_FILENAME
+        assert path.parent == tmp_path
+
+    def test_the_stamp_does_not_overwrite_the_result(self, tmp_path, monkeypatch) -> None:
+        import json
+
+        from loadforecast.reporting import leakage
+
+        monkeypatch.setattr(
+            leakage, "run_experiment", lambda **kwargs: {"variants": ["a"], "note": "stub"}
+        )
+        written = json.loads(leakage.run(root=tmp_path).read_text(encoding="utf-8"))
+        assert written["variants"] == ["a"]
+        assert written["note"] == "stub"
+        assert "generated_at" in written
+
+    def test_turkish_text_survives_the_round_trip(self, tmp_path, monkeypatch) -> None:
+        """The reports carry Turkish, so ensure_ascii=False has to hold.
+
+        The dotless i below is the point of the test, not an accident, which
+        is why the confusable-character rule is silenced on these two lines.
+        """
+        import json
+
+        from loadforecast.reporting import leakage
+
+        note = "sızıntı ölçümü"  # noqa: RUF001
+        monkeypatch.setattr(leakage, "run_experiment", lambda **kwargs: {"note": note})
+        written = json.loads(leakage.run(root=tmp_path).read_text(encoding="utf-8"))
+        assert written["note"] == note
+        raw = (tmp_path / leakage.REPORT_FILENAME).read_text(encoding="utf-8")
+        assert note in raw, "ensure_ascii=False must keep the letters themselves"
