@@ -1,0 +1,84 @@
+{
+  "generated_at": "2026-12-04T10:17:30.862749+00:00",
+  "note": "Identical pipeline, identical scored hours, identical calibration treatment; only the target-day temperature source differs. The cutoff gate enforces when a value was publishable, not what produced it, so these substitutions pass every check - which is why the comparison is reported rather than left to a test.",
+  "calibration_folds": 0,
+  "window": {
+    "issuance_days_shared": 2050,
+    "first_issue_date": "2021-04-01",
+    "last_issue_date": "2026-12-02",
+    "backtest_start_date": "2023-01-01",
+    "quantiles": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "retrain_every_days": 30
+  },
+  "build_skips_by_variant": {
+    "archive": 1,
+    "analysis": 1,
+    "forecast": 23
+  },
+  "variants": [
+    {
+      "variant": "archive",
+      "weather_source": "archive",
+      "leaky": true,
+      "observations": 33830,
+      "dropped": 10,
+      "days": 1410,
+      "mape_pct": 2.4610727080497368,
+      "mae_mwh": 947.8274058478436,
+      "rmse_mwh": 1327.9710134690959,
+      "coverage_pct": 74.0289683712681,
+      "nominal_coverage_pct": 80.0,
+      "coverage_gap_pp": -5.971031628731893,
+      "interval_width_mwh": 3362.3266294177884,
+      "interval_width_pct_of_mean": 8.555851735276047,
+      "mean_pinball_mwh": 329.2652491455696,
+      "crossing_pct": 0.0,
+      "mape_advantage_pp": 0.049547215409686984,
+      "mape_advantage_pct_of_honest": 1.9735052266061475
+    },
+    {
+      "variant": "analysis",
+      "weather_source": "analysis",
+      "leaky": true,
+      "observations": 33830,
+      "dropped": 10,
+      "days": 1410,
+      "mape_pct": 2.4814636604341747,
+      "mae_mwh": 956.2619776096059,
+      "rmse_mwh": 1333.591414199463,
+      "coverage_pct": 73.86343482116465,
+      "nominal_coverage_pct": 80.0,
+      "coverage_gap_pp": -6.136565178835355,
+      "interval_width_mwh": 3421.239055684531,
+      "interval_width_pct_of_mean": 8.705761616158416,
+      "mean_pinball_mwh": 333.30519439114255,
+      "crossing_pct": 0.0,
+      "mape_advantage_pp": 0.029156263025249096,
+      "mape_advantage_pct_of_honest": 1.161317280756468
+    },
+    {
+      "variant": "forecast",
+      "weather_source": "forecast",
+      "leaky": false,
+      "observations": 33830,
+      "dropped": 10,
+      "days": 1410,
+      "mape_pct": 2.5106199234594238,
+      "mae_mwh": 969.6372662050705,
+      "rmse_mwh": 1348.8938096646664,
+      "coverage_pct": 73.58557493349099,
+      "nominal_coverage_pct": 80.0,
+      "coverage_gap_pp": -6.414425066509011,
+      "interval_width_mwh": 3392.9969072907834,
+      "interval_width_pct_of_mean": 8.633896012076871,
+      "mean_pinball_mwh": 335.55164905895725,
+      "crossing_pct": 0.0,
+      "mape_advantage_pp": 0.0,
+      "mape_advantage_pct_of_honest": 0.0
+    }
+  ]
+}
