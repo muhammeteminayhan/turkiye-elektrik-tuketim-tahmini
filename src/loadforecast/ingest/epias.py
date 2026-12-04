@@ -28,7 +28,7 @@ import re
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
 
@@ -167,6 +167,9 @@ class IngestResult:
     rows_kept: int = 0
     duplicate_instants: int = 0
     zeros_as_missing: int = 0
+    #: Rows discarded for sitting inside the series' publication lag, where
+    #: the latest hour is still being accumulated and reads low.
+    provisional_dropped: int = 0
     partitions: list[Path] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
@@ -175,6 +178,7 @@ class IngestResult:
             "start": self.start.isoformat(),
             "end": self.end.isoformat(),
             "chunks": self.chunks,
+            "provisional_dropped": self.provisional_dropped,
             "rows_fetched": self.rows_fetched,
             "rows_kept": self.rows_kept,
             "duplicate_instants": self.duplicate_instants,
@@ -298,6 +302,40 @@ def normalize(
     return frame.sort_values(TS_COLUMN, ignore_index=True), duplicates, zeros
 
 
+def drop_provisional(
+    frame: pd.DataFrame, series: EpiasSeries, now: datetime
+) -> tuple[pd.DataFrame, int]:
+    """Discard hours the series has not finished publishing.
+
+    Measured, not guessed. On 2026-12-03 the store was fetched at 14:38
+    local and its last hour, 13:00 local, read 19,287 MWh against 43,372 for
+    the same hour a week earlier. That hour was not a 56% collapse in
+    national demand; it was still being accumulated, 1.7 hours being the
+    measured lag for rt-cons. Stored as it stood it would poison the live
+    score every single day and feed a false lag to the next morning's
+    features.
+
+    The rule reuses the constant the leakage gate is built from rather than
+    inventing a second one, so if the lag is ever re-measured both move
+    together. The discarded rows are not lost: the revision window re-fetches
+    recent days on the next run, by which time they have settled.
+    """
+    if series.publication_lag_hours is None or frame.empty:
+        return frame, 0
+    cutoff = now - timedelta(hours=series.publication_lag_hours)
+    keep = frame["ts_utc"] <= cutoff
+    dropped = int((~keep).sum())
+    if dropped:
+        logger.info(
+            "%s: dropped %d row(s) newer than %s, inside the %.1f h publication lag",
+            series.name,
+            dropped,
+            cutoff.isoformat(),
+            series.publication_lag_hours,
+        )
+    return frame.loc[keep].reset_index(drop=True), dropped
+
+
 def ingest_series(
     name: str,
     start: date,
@@ -346,6 +384,8 @@ def ingest_series(
         request_end = max(request_end, chunk_start)
         raw = client.fetch(series.call_key, chunk_start, request_end)
         frame, duplicates, zeros = normalize(raw, series, chunk_start, chunk_end)
+        frame, provisional = drop_provisional(frame, series, datetime.now(UTC))
+        result.provisional_dropped += provisional
         result.chunks += 1
         result.rows_fetched += len(raw)
         result.rows_kept += len(frame)
@@ -354,7 +394,7 @@ def ingest_series(
         if not frame.empty:
             collected.append(frame)
         logger.info(
-            "%s %s..%s: %d raw rows, %d kept, %d duplicate instants, %d zeros",
+            "%s %s..%s: %d raw rows, %d kept, %d duplicate instants, %d zeros, %d provisional",
             name,
             chunk_start,
             chunk_end,
@@ -362,6 +402,7 @@ def ingest_series(
             len(frame),
             duplicates,
             zeros,
+            provisional,
         )
 
     if collected:

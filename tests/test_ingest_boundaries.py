@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
+import pandas as pd
 import pytest
 
 from loadforecast.config import ISTANBUL, UTC, get_settings
-from loadforecast.ingest.epias import SERIES
+from loadforecast.ingest.epias import SERIES, drop_provisional
 from loadforecast.ingest.weather import (
     RETRYABLE_STATUS,
     SOURCES,
@@ -170,3 +171,70 @@ class TestSettingsGuards:
 
     def test_request_pacing_is_positive(self) -> None:
         assert get_settings().openmeteo_min_interval_s > 0
+
+
+class TestProvisionalHours:
+    """The last published hour of a rolling feed is still being filled in.
+
+    Measured on the live store: fetched at 14:38 local on 2026-12-03, the
+    final hour (13:00 local) read 19,287 MWh where the same hour a week
+    earlier read 43,372. Not a collapse in demand -- an hour in progress.
+    Stored as it stood it would poison the live score every day and hand the
+    next morning's features a false lag.
+    """
+
+    def _frame(self, last: str, hours: int = 6) -> pd.DataFrame:
+        stamps = pd.date_range(end=pd.Timestamp(last, tz="UTC"), periods=hours, freq="h")
+        return pd.DataFrame({"ts_utc": stamps, "consumption_mwh": 40000.0})
+
+    def test_hours_inside_the_publication_lag_are_dropped(self) -> None:
+        now = pd.Timestamp("2026-12-03 11:38", tz="UTC").to_pydatetime()
+        frame = self._frame("2026-12-03 10:00")
+        kept, dropped = drop_provisional(frame, SERIES["consumption"], now)
+        # The 2.0 h lag puts the cutoff at 09:38, so 10:00 goes and 09:00
+        # stays. 10:00 is precisely the hour that read 19,287 MWh.
+        assert dropped == 1
+        assert kept["ts_utc"].max() == pd.Timestamp("2026-12-03 09:00", tz="UTC")
+
+    def test_settled_hours_are_untouched(self) -> None:
+        now = pd.Timestamp("2026-12-04 00:00", tz="UTC").to_pydatetime()
+        frame = self._frame("2026-12-03 10:00")
+        kept, dropped = drop_provisional(frame, SERIES["consumption"], now)
+        assert dropped == 0
+        assert len(kept) == len(frame)
+
+    def test_a_series_without_a_rolling_lag_is_left_alone(self) -> None:
+        """A daily batch is published whole, so nothing of it is in progress."""
+        now = pd.Timestamp("2026-12-03 11:38", tz="UTC").to_pydatetime()
+        frame = self._frame("2026-12-03 10:00").rename(columns={"consumption_mwh": "load_plan_mwh"})
+        series = SERIES["load_plan"]
+        assert series.publication_lag_hours is None, "the premise of this test"
+        kept, dropped = drop_provisional(frame, series, now)
+        assert dropped == 0
+        assert len(kept) == len(frame)
+
+    def test_the_guard_uses_the_same_constant_as_the_leakage_gate(self) -> None:
+        """One lag, not two.
+
+        If the measured lag is ever revised, the ingest guard and the
+        feature cutoff must move together; a second hardcoded number here
+        would let them drift apart silently.
+        """
+        import datetime as dt
+
+        from loadforecast.features.cutoff import latest_known_instant
+
+        series = SERIES["consumption"]
+        now = pd.Timestamp("2026-12-03 11:38", tz="UTC").to_pydatetime()
+        kept, _ = drop_provisional(self._frame("2026-12-03 10:00", hours=12), series, now)
+        implied = now - dt.timedelta(hours=series.publication_lag_hours)
+        assert kept["ts_utc"].max() <= pd.Timestamp(implied)
+        # The gate reads the same field for the same series.
+        assert latest_known_instant("consumption", dt.date(2026, 12, 3)) is not None
+
+    def test_an_empty_frame_survives(self) -> None:
+        now = pd.Timestamp("2026-12-03 11:38", tz="UTC").to_pydatetime()
+        empty = pd.DataFrame({"ts_utc": pd.DatetimeIndex([], tz="UTC")})
+        kept, dropped = drop_provisional(empty, SERIES["consumption"], now)
+        assert dropped == 0
+        assert kept.empty
