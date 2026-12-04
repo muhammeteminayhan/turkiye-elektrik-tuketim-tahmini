@@ -25,6 +25,10 @@ from loadforecast.models.evaluate import quantile_column
 #: Already a gated feature of the matrix, so the benchmark inherits the same
 #: leakage guarantee as the models rather than needing its own argument.
 SEASONAL_LAG_COLUMN = "load_lag_7d"
+#: The EPIAS load plan, carried through the pipeline as a benchmark rather
+#: than a feature. Named once here because five modules referred to the same
+#: string and a rename would have reached only some of them.
+OFFICIAL_COLUMN = "official_mwh"
 HOUR_COLUMN = "hour_local"
 
 
@@ -77,7 +81,7 @@ class SeasonalNaive:
 def official_reference(
     matrix: pd.DataFrame,
     load_plan: pd.Series,
-    column: str = "official_mwh",
+    column: str = OFFICIAL_COLUMN,
 ) -> pd.DataFrame:
     """Attach the EPIAS load plan for the target hours as a reference column.
 

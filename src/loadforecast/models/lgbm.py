@@ -32,6 +32,7 @@ import pandas as pd
 from loadforecast.config import Settings, get_settings
 from loadforecast.features.build import TARGET_COLUMN, feature_columns
 from loadforecast.models.base import sort_quantiles
+from loadforecast.models.benchmarks import OFFICIAL_COLUMN
 from loadforecast.models.evaluate import quantile_column
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ logger = logging.getLogger(__name__)
 #: Columns that describe the evaluation rather than the hour, added by
 #: ``with_breakdown_keys`` after prediction. Never fed to a model: ``season``
 #: and ``day_kind`` are derived from columns the model already has.
-NON_FEATURE_COLUMNS: frozenset[str] = frozenset({"season", "day_kind", "official_mwh"})
+NON_FEATURE_COLUMNS: frozenset[str] = frozenset({"season", "day_kind", OFFICIAL_COLUMN})
 
 
 def model_features(matrix: pd.DataFrame) -> list[str]:

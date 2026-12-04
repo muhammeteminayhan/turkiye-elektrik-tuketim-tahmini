@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from loadforecast.config import PATHS, Settings, get_settings
+from loadforecast.models.benchmarks import OFFICIAL_COLUMN
 from loadforecast.models.evaluate import (
     breakdown,
     evaluate,
@@ -34,7 +35,6 @@ from loadforecast.models.imbalance import (
 )
 
 REPORT_FILENAME = "backtest_summary.json"
-OFFICIAL_COLUMN = "official_mwh"
 MODEL_COLUMN = "model"
 
 #: Staleness buckets, in days since the fitting model was trained. Reported
@@ -183,8 +183,16 @@ def measure(
     }
 
 
-def write_report(report: dict[str, object], root: Path | None = None) -> Path:
-    target = (root or PATHS.reports) / REPORT_FILENAME
+def write_report(
+    report: dict[str, object],
+    root: Path | None = None,
+    filename: str = REPORT_FILENAME,
+) -> Path:
+    """Store one measured report. The filename is a parameter because the
+    N-HiTS comparison is the same measurement over a different model set, and
+    writing it over the published summary would replace a four-year window
+    with a two-year one."""
+    target = (root or PATHS.reports) / filename
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return target
