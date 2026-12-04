@@ -285,3 +285,47 @@ class TestTheHonestSourceStartsWhenItHasData:
 
         free = {name for name, src in SOURCES.items() if src.leakage_free}
         assert free == {"forecast"}
+
+
+class TestAWindowBeforeTheProductStarts:
+    """The failure the measured earliest_date exposed.
+
+    _chunk_frame clamps the request start up to the product's first date but
+    leaves the end alone, so a window lying wholly before that date asked for
+    start > end and Open-Meteo answered "400 End-date must be larger or
+    equals than start-date". Invisible while earliest_date equalled the
+    project's data start, fatal the moment it moved later.
+    """
+
+    def test_a_window_entirely_before_the_start_fetches_nothing(self, monkeypatch) -> None:
+        import datetime as dt
+
+        from loadforecast.ingest import weather
+
+        def refuse(*args, **kwargs):
+            raise AssertionError("no request may be made for a window with no data")
+
+        monkeypatch.setattr(weather, "_chunk_frame", refuse)
+        result = weather.ingest_weather(
+            "forecast",
+            dt.date(2016, 1, 1),
+            dt.date(2016, 6, 1),
+            client=object(),
+        )
+        assert result["requests"] == 0
+        assert result["rows"] == 0
+        assert result["skipped_before_product_start"] == "2021-03-25"
+
+    def test_the_skip_names_the_window_that_was_asked_for(self, monkeypatch) -> None:
+        """Reported, not silent: a caller asking for 2016 should learn why
+        it got nothing rather than read zero rows as an outage."""
+        import datetime as dt
+
+        from loadforecast.ingest import weather
+
+        monkeypatch.setattr(weather, "_chunk_frame", lambda *a, **k: None)
+        result = weather.ingest_weather(
+            "forecast", dt.date(2016, 1, 1), dt.date(2017, 1, 1), client=object()
+        )
+        assert result["start"] == "2016-01-01"
+        assert result["end"] == "2017-01-01"

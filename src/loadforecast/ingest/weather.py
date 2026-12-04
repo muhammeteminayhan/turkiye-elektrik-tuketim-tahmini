@@ -328,6 +328,38 @@ def ingest_weather(
     client = client or OpenMeteoClient(settings)
 
     series_name = source.name
+
+    # Narrow the window to what the product can serve before the chunks are
+    # built, not per request. _chunk_frame clamps only the request start, so
+    # a window lying wholly before the first date became start > end, which
+    # Open-Meteo answers with "400 End-date must be larger or equals than
+    # start-date". Harmless while earliest_date equalled the project data
+    # start; a real failure the moment the measured dates moved it later.
+    # Clamping here also stops missing_ranges reporting gaps that can never
+    # be filled, which is what made the ingest refetch them every run.
+    requested_start = start
+    start = max(start, source.earliest_date)
+    if start > end:
+        logger.info(
+            "weather/%s: nothing to fetch, %s..%s ends before the product starts (%s)",
+            source.name,
+            requested_start,
+            end,
+            source.earliest_date,
+        )
+        if owns_client:
+            client.close()
+        return {
+            "source": source.name,
+            "leakage_free": source.leakage_free,
+            "lead_days": settings.weather_lead_days if source.leakage_free else None,
+            "start": requested_start.isoformat(),
+            "end": end.isoformat(),
+            "requests": 0,
+            "rows": 0,
+            "skipped_before_product_start": source.earliest_date.isoformat(),
+        }
+
     chunks = missing_ranges(
         stored_local_dates(root, series_name),
         start,
@@ -341,6 +373,7 @@ def ingest_weather(
         "lead_days": settings.weather_lead_days if source.leakage_free else None,
         "start": start.isoformat(),
         "end": end.isoformat(),
+        "requested_start": requested_start.isoformat(),
         "requests": 0,
         "rows": 0,
     }
