@@ -26,6 +26,14 @@ LIVE_MARKERS = ("<!-- LIVE_METRICS_START -->", "<!-- LIVE_METRICS_END -->")
 LEAKAGE_MARKERS = ("<!-- LEAKAGE_START -->", "<!-- LEAKAGE_END -->")
 COMPARISON_MARKERS = ("<!-- COMPARISON_START -->", "<!-- COMPARISON_END -->")
 
+#: The live report states its status in English, like the rest of the code.
+#: An unmapped status falls through with its raw text rather than being
+#: hidden: a status nobody translated is still a status the reader needs.
+STATUS_WORDING = {
+    "no forecasts published yet": "Henüz yayımlanmış tahmin yok.",
+    "published, but no outcome has arrived yet": ("Tahmin yayımlandı, sonucu henüz gelmedi."),
+}
+
 PRIMARY_MODEL = "lightgbm_quantile"
 NAIVE_MODEL = "seasonal_naive"
 MODEL_LABELS = {
@@ -136,7 +144,11 @@ def live_block(report: dict[str, object] | None) -> str:
     if status != "scored":
         published = report.get("published_hours", 0)
         waiting = report.get("awaiting_outcome_hours", 0)
-        return f"_Durum: {status}._ Yayımlanan saat: {published}; sonucu beklenen: {waiting}."
+        wording = STATUS_WORDING.get(
+            str(status),
+            f"beklenmeyen durum: {status}",
+        )
+        return f"_{wording}_ Yayımlanan saat: {published}; sonucu beklenen: {waiting}."
     window = report.get("window", {})
     scores = report.get("scores", {})
     skill = (report.get("vs_official") or {}).get("mape_skill_pct")
@@ -164,8 +176,12 @@ def leakage_block(report: dict[str, object] | None) -> str:
         return "_Sızıntı deneyi henüz koşulmadı._"
     window = report.get("window", {})
     lines = [
-        f"{window.get('issuance_days_shared')} ortak tahmin günü, aynı boru hattı, "
-        "aynı saatler; yalnızca hedef günün sıcaklık kaynağı değişiyor.",
+        # The window is printed because this experiment is rerun less often than
+        # the backtest, so its day count can lag section 7 by a snapshot. A
+        # reader who can see both windows can tell that apart from an error.
+        f"**Pencere:** {window.get('first_issue_date')} – {window.get('last_issue_date')}, "
+        f"{window.get('issuance_days_shared')} ortak tahmin günü. Aynı boru hattı, aynı "
+        "saatler; yalnızca hedef günün sıcaklık kaynağı değişiyor.",
         "",
         "| Varyant | Hava kaynağı | Dürüst mü | MAPE | Avantaj |",
         "|---|---|---|---|---|",

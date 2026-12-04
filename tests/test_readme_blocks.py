@@ -314,3 +314,75 @@ class TestComparisonBlock:
         rendered = readme.render(text, reports_root=tmp_path)
         assert "old" not in rendered
         assert "koşulmadı" in rendered
+
+
+class TestLiveStatusWording:
+    """The live report's status is English; the README is Turkish.
+
+    A reader who cannot read the status cannot read the section, so the
+    wording is mapped here. An unmapped status must still reach the page:
+    swallowing it would turn an unexpected state into an empty line.
+    """
+
+    def test_the_waiting_status_is_turkish(self) -> None:
+        body = readme.live_block(
+            {
+                "status": "published, but no outcome has arrived yet",
+                "published_hours": 24,
+                "awaiting_outcome_hours": 24,
+            }
+        )
+        assert "sonucu henüz gelmedi" in body
+        assert "published" not in body
+
+    def test_the_empty_status_is_turkish(self) -> None:
+        body = readme.live_block({"status": "no forecasts published yet", "published_hours": 0})
+        assert "Henüz yayımlanmış tahmin yok" in body
+
+    def test_an_unmapped_status_still_reaches_the_reader(self) -> None:
+        body = readme.live_block({"status": "something new", "published_hours": 3})
+        assert "something new" in body
+
+    def test_the_hours_awaiting_an_outcome_are_always_shown(self) -> None:
+        """A score that hid them would improve whenever publishing failed."""
+        body = readme.live_block(
+            {
+                "status": "published, but no outcome has arrived yet",
+                "published_hours": 48,
+                "awaiting_outcome_hours": 24,
+            }
+        )
+        assert "48" in body
+        assert "24" in body
+
+
+class TestWindowsAreAlwaysPrinted:
+    """Three blocks quote a MAPE over three different windows.
+
+    The leakage experiment is rerun less often than the backtest, and the
+    N-HiTS comparison covers a shorter span, so their figures legitimately
+    disagree with the headline. Without each window on the page that reads
+    as one of them being wrong.
+    """
+
+    def test_every_block_that_quotes_a_mape_names_its_window(self) -> None:
+        leakage = {
+            "window": {
+                "issuance_days_shared": 2050,
+                "first_issue_date": "2021-04-01",
+                "last_issue_date": "2026-12-02",
+            },
+            "variants": [
+                {
+                    "variant": "forecast",
+                    "weather_source": "forecast",
+                    "leaky": False,
+                    "mape_pct": 2.511,
+                    "mape_advantage_pct_of_honest": 0.0,
+                }
+            ],
+        }
+        body = readme.leakage_block(leakage)
+        assert "2021-04-01" in body
+        assert "2026-12-02" in body
+        assert "2050" in body

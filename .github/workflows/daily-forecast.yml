@@ -90,9 +90,13 @@ jobs:
         env:
           EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
           EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
+          # Through the environment, never interpolated into the script: an
+          # expression expanded by the workflow engine becomes shell source
+          # before bash sees a quote.
+          ISSUE_DATE: ${{ inputs.issue_date }}
         run: |
-          if [ -n "${{ inputs.issue_date }}" ]; then
-            uv run loadforecast forecast --issue-date "${{ inputs.issue_date }}"
+          if [ -n "${ISSUE_DATE}" ]; then
+            uv run loadforecast forecast --issue-date "${ISSUE_DATE}"
           else
             uv run loadforecast forecast
           fi
@@ -136,4 +140,7 @@ jobs:
             echo "an open drift issue already exists"
             exit 0
           fi
+          # gh refuses a label the repository does not have, which would turn
+          # the alarm itself into the failure. Created once, idempotently.
+          gh label create drift --force --color B60205 --description "The live score has moved away from the backtest" >/dev/null
           gh issue create --label drift --title "$title" --body "$detail"
