@@ -21,10 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        # Pinned to an exact release: setup-uv publishes no moving major
+        # tag, unlike actions/checkout, which does. Bumped off v5 because
+        # it targeted Node 20 and every run carried a deprecation notice.
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
