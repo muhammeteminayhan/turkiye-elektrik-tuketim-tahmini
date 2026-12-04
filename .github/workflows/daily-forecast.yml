@@ -1,0 +1,139 @@
+# Publish the day-ahead forecast every morning, then score the ones whose
+# outcome has arrived.
+#
+# 06:17 UTC is 09:17 in Istanbul, which is permanently UTC+03:00. That is
+# before the 10:00 issuance the whole pipeline is built around, and well
+# before the day-ahead market deadline. The odd minute is deliberate: GitHub
+# runs cron jobs late when the hour is busy, and :17 is not.
+name: daily-forecast
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      issue_date:
+        description: "Issuance date (YYYY-MM-DD); today when empty"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: daily-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for credentials
+        id: guard
+        # A fork has no secrets. Skipping cleanly beats failing: a red cross
+        # on every fork's Actions tab teaches people to ignore red crosses.
+        env:
+          EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
+        run: |
+          if [ -z "${EPIAS_USERNAME}" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::EPIAS credentials are not set; skipping the live run."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install uv
+        if: steps.guard.outputs.ready == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        if: steps.guard.outputs.ready == 'true'
+        run: uv python install 3.12
+
+      - name: Install the project
+        if: steps.guard.outputs.ready == 'true'
+        run: uv sync --frozen
+
+      - name: Restore the data store
+        if: steps.guard.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: data
+          # A rolling cache: each run saves under its own key and restores
+          # the most recent one. The ingest is incremental, so a warm cache
+          # means a few new days rather than a decade of history.
+          key: data-${{ github.run_id }}
+          restore-keys: |
+            data-
+
+      - name: Ingest
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
+          EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
+        run: |
+          uv run loadforecast ingest epias
+          uv run loadforecast ingest weather
+
+      - name: Build the feature matrix
+        if: steps.guard.outputs.ready == 'true'
+        run: uv run loadforecast build-features
+
+      - name: Forecast
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          EPIAS_USERNAME: ${{ secrets.EPIAS_USERNAME }}
+          EPIAS_PASSWORD: ${{ secrets.EPIAS_PASSWORD }}
+        run: |
+          if [ -n "${{ inputs.issue_date }}" ]; then
+            uv run loadforecast forecast --issue-date "${{ inputs.issue_date }}"
+          else
+            uv run loadforecast forecast
+          fi
+
+      - name: Score the published forecasts
+        if: steps.guard.outputs.ready == 'true'
+        run: |
+          uv run loadforecast evaluate-live
+          uv run loadforecast check-drift
+          uv run loadforecast report readme
+
+      - name: Commit what was published
+        if: steps.guard.outputs.ready == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecasts reports README.md
+          if git diff --cached --quiet; then
+            echo "nothing new to commit"
+          else
+            git commit -m "chore(live): publish the forecast and the live score"
+            git push
+          fi
+
+      - name: Open an issue when the live score has slipped
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(jq -r '.status' reports/drift.json)
+          if [ "$status" != "degraded" ]; then
+            echo "drift status: $status"
+            exit 0
+          fi
+          detail=$(jq -r '.detail' reports/drift.json)
+          title="Canli skor bozuldu: $(jq -r '.excess_pct | tostring' reports/drift.json)% sapma"
+          # One open issue at a time; a daily job would otherwise file the
+          # same complaint every morning until someone looked at it.
+          existing=$(gh issue list --label drift --state open --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "an open drift issue already exists"
+            exit 0
+          fi
+          gh issue create --label drift --title "$title" --body "$detail"
