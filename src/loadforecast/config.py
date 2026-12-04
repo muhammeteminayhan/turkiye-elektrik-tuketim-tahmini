@@ -311,6 +311,18 @@ class Settings(BaseSettings):
     #: Fixed so a rerun reproduces the reported numbers.
     nhits_random_seed: int = 7
 
+    # --- live drift ---------------------------------------------------
+    #: Scored issuance days needed before the live score is compared with
+    #: the backtest at all. A week of live days is a sample, not evidence,
+    #: and an alert fired on four days would train the maintainer to ignore
+    #: alerts.
+    drift_min_scored_days: int = Field(default=14, ge=1)
+    #: How much worse the live MAPE may be than the backtest MAPE, in per
+    #: cent of the backtest figure, before the run flags a degradation.
+    #: Not tuned: a starting threshold, to be revised once enough live days
+    #: exist to know the ordinary spread.
+    drift_mape_tolerance_pct: float = Field(default=25.0, ge=0.0)
+
     #: Both tails are 30 days because longer ones were measured to cost more
     #: than they bought. Holding out the freshest data starves the fit: with
     #: 120-day tails the fit window ended eight months before the test and
