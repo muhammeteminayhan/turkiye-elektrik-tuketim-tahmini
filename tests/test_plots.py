@@ -157,3 +157,36 @@ class TestTitlesMatchTheData:
 
         assert path.exists()
         assert captured and f"{worst:02d}:00" in captured[0]
+
+    def test_a_partial_month_is_left_off_the_monthly_figure(self, tmp_path) -> None:
+        """Two days of a month must not be drawn beside thirty-day months.
+
+        The real window ends mid-month and has a 22-day hole in January
+        2024. Plotted as ordinary points, those two months showed sharp
+        spikes that read as the model falling apart.
+        """
+        import matplotlib.pyplot as plt
+
+        frame = _predictions(days=70)
+        # Keep the first month whole and leave two days of the next.
+        months = pd.to_datetime(frame["target_date"]).dt.to_period("M")
+        first = months.min()
+        keep = (months == first) | (
+            (months == first + 1) & (pd.to_datetime(frame["target_date"]).dt.day <= 2)
+        )
+        frame = frame.loc[keep]
+
+        drawn: list[int] = []
+        original = plt.Axes.plot
+
+        def record(self, *args, **kwargs):
+            if args:
+                drawn.append(len(args[0]))
+            return original(self, *args, **kwargs)
+
+        plt.Axes.plot = record
+        try:
+            plots.monthly_skill(frame, root=tmp_path)
+        finally:
+            plt.Axes.plot = original
+        assert drawn and max(drawn) == 1, "only the full month may be plotted"

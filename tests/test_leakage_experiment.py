@@ -200,16 +200,12 @@ class TestReportWriter:
         assert "generated_at" in written
 
     def test_turkish_text_survives_the_round_trip(self, tmp_path, monkeypatch) -> None:
-        """The reports carry Turkish, so ensure_ascii=False has to hold.
-
-        The dotless i below is the point of the test, not an accident, which
-        is why the confusable-character rule is silenced on these two lines.
-        """
+        """The reports carry Turkish, so ensure_ascii=False has to hold."""
         import json
 
         from loadforecast.reporting import leakage
 
-        note = "sızıntı ölçümü"  # noqa: RUF001
+        note = "sızıntı ölçümü"
         monkeypatch.setattr(leakage, "run_experiment", lambda **kwargs: {"note": note})
         written = json.loads(leakage.run(root=tmp_path).read_text(encoding="utf-8"))
         assert written["note"] == note

@@ -24,12 +24,12 @@ import pandas as pd
 
 from loadforecast.config import PATHS
 from loadforecast.models import metrics
+from loadforecast.models.benchmarks import OFFICIAL_COLUMN
 from loadforecast.models.evaluate import quantile_column, with_breakdown_keys
 
 logger = logging.getLogger(__name__)
 
 MODEL_COLUMN = "model"
-OFFICIAL_COLUMN = "official_mwh"
 TARGET = "target_mwh"
 PRIMARY_MODEL = "lightgbm_quantile"
 
@@ -40,6 +40,10 @@ BAND_COLOUR = "#9dc3e6"
 ACTUAL_COLOUR = "#111111"
 OFFICIAL_COLOUR = "#c55a11"
 FIGSIZE = (10.0, 4.5)
+#: Scored hours a month needs before it is drawn beside full months. The
+#: window ends mid-month, and two partial days plotted next to thirty full
+#: ones read as a model falling apart rather than as a short month.
+MONTH_MIN_HOURS = 336
 DPI = 140
 
 
@@ -230,14 +234,28 @@ def monthly_skill(
     if OFFICIAL_COLUMN not in frame.columns:
         raise KeyError("the official plan is needed for the skill figure")
     frame["month"] = pd.to_datetime(frame["target_date"]).dt.to_period("M").dt.to_timestamp()
-    rows = [
-        {
-            "month": month,
-            "model": metrics.mape(group[TARGET], group[quantile_column(0.5)]),
-            "official": metrics.mape(group[TARGET], group[OFFICIAL_COLUMN]),
-        }
-        for month, group in frame.groupby("month")
-    ]
+    scored = frame.dropna(subset=[TARGET])
+    rows = []
+    short = []
+    for month, group in scored.groupby("month"):
+        if len(group) < MONTH_MIN_HOURS:
+            short.append((month, len(group)))
+            continue
+        rows.append(
+            {
+                "month": month,
+                "model": metrics.mape(group[TARGET], group[quantile_column(0.5)]),
+                "official": metrics.mape(group[TARGET], group[OFFICIAL_COLUMN]),
+            }
+        )
+    if short:
+        logger.info(
+            "left %d partial month(s) off the monthly figure: %s",
+            len(short),
+            ", ".join(f"{month:%Y-%m} ({hours} h)" for month, hours in short),
+        )
+    if not rows:
+        raise ValueError("no month has enough scored hours to plot")
     table = pd.DataFrame(rows).sort_values("month")
 
     fig, axis = plt.subplots(figsize=FIGSIZE)
