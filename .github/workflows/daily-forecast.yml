@@ -28,7 +28,7 @@ concurrency:
 jobs:
   forecast:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
@@ -62,7 +62,7 @@ jobs:
 
       - name: Restore the data store
         if: steps.guard.outputs.ready == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v6
         with:
           path: data
           # A rolling cache: each run saves under its own key and restores
@@ -144,3 +144,17 @@ jobs:
           # the alarm itself into the failure. Created once, idempotently.
           gh label create drift --force --color B60205 --description "The live score has moved away from the backtest" >/dev/null
           gh issue create --label drift --title "$title" --body "$detail"
+
+      - name: Save the data store
+        # always(), and a separate step rather than the combined action,
+        # because actions/cache saves with post-if: success(). The first
+        # cold run fetches eleven years and can exceed the job timeout; a
+        # cache that only saved on success would discard that work and the
+        # next run would start cold again, forever. Saving whatever was
+        # fetched lets successive runs converge, which the ingest's own
+        # incremental, idempotent design already allows for.
+        if: always() && steps.guard.outputs.ready == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: data
+          key: data-${{ github.run_id }}
