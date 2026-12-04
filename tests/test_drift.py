@@ -33,8 +33,15 @@ class TestRefusals:
         assert drift.compare(_live(2.4, 30), None)["status"] == drift.STATUS_MISSING
 
     def test_a_report_without_a_mape_is_not_a_pass(self) -> None:
+        """Whichever refusal it is, it must not be OK.
+
+        With no scored days it is insufficient, with enough it is missing;
+        TestDayOneIsNotAFailure pins which is which. What matters here is
+        that a report carrying no MAPE never comes back as a pass.
+        """
         verdict = drift.compare({"scores": {}, "window": {}}, _backtest())
-        assert verdict["status"] == drift.STATUS_MISSING
+        assert verdict["status"] != drift.STATUS_OK
+        assert verdict["status"] in {drift.STATUS_INSUFFICIENT, drift.STATUS_MISSING}
 
     def test_too_few_days_is_refused_rather_than_judged(self) -> None:
         settings = get_settings()
@@ -94,3 +101,31 @@ class TestFiles:
 
     def test_an_empty_reports_folder_says_missing(self, tmp_path) -> None:
         assert drift.measure(root=tmp_path)["status"] == drift.STATUS_MISSING
+
+
+class TestDayOneIsNotAFailure:
+    """The first day after publishing has a live report with nothing scored.
+
+    Reported as missing_input -- which it was, because the MAPE check ran
+    before the day count -- that reads as a corrupt file and sends a reader
+    looking for one. The honest status is that there are not enough days yet.
+    """
+
+    def test_a_live_report_with_nothing_scored_is_insufficient_not_missing(self) -> None:
+        live = {"scores": {}, "window": {"issuance_days_scored": 0}}
+        backtest = {"models": {drift.PRIMARY_MODEL: {"scores": {"mape_pct": 2.4}}}}
+        verdict = drift.compare(live, backtest)
+        assert verdict["status"] == drift.STATUS_INSUFFICIENT
+        assert "14 needed" in verdict["detail"]
+
+    def test_enough_days_but_no_mape_is_still_missing(self) -> None:
+        """The anomaly case the reordering must not swallow."""
+        live = {"scores": {}, "window": {"issuance_days_scored": 30}}
+        backtest = {"models": {drift.PRIMARY_MODEL: {"scores": {"mape_pct": 2.4}}}}
+        verdict = drift.compare(live, backtest)
+        assert verdict["status"] == drift.STATUS_MISSING
+
+    def test_an_absent_live_report_is_still_missing(self) -> None:
+        """Silence must never read as health."""
+        backtest = {"models": {drift.PRIMARY_MODEL: {"scores": {"mape_pct": 2.4}}}}
+        assert drift.compare(None, backtest)["status"] == drift.STATUS_MISSING

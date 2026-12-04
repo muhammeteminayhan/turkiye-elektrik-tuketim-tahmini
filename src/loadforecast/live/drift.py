@@ -64,15 +64,19 @@ def compare(
         "minimum_days": settings.drift_min_scored_days,
         "tolerance_pct": settings.drift_mape_tolerance_pct,
     }
-    if backtest_mape is None or live_mape is None:
-        verdict["status"] = STATUS_MISSING
-        verdict["detail"] = "one of the reports carries no MAPE"
-        return verdict
+    # Order matters. A live report that exists but has scored nothing yet is
+    # the normal state on day one, not a broken input: reporting it as
+    # missing would send a reader looking for a corrupt file. Only a report
+    # that has enough days *and* still carries no MAPE is an anomaly.
     if scored_days < settings.drift_min_scored_days:
         verdict["status"] = STATUS_INSUFFICIENT
         verdict["detail"] = (
             f"{scored_days} scored day(s); {settings.drift_min_scored_days} needed before judging"
         )
+        return verdict
+    if backtest_mape is None or live_mape is None:
+        verdict["status"] = STATUS_MISSING
+        verdict["detail"] = "one of the reports carries no MAPE"
         return verdict
 
     excess = (live_mape - backtest_mape) / backtest_mape * 100.0
