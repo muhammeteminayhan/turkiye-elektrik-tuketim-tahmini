@@ -8,7 +8,7 @@ Values may be overridden through the environment or a local ``.env`` file.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, time, timedelta
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -131,6 +131,11 @@ CDD_BASE_C = 22.0
 # --------------------------------------------------------------------------- #
 # Settings
 # --------------------------------------------------------------------------- #
+
+
+#: Days of weather fetched before the model window, covering the two-day
+#: observation lag the builders read and the request padding around it.
+WEATHER_START_PAD_DAYS = 14
 
 
 class Settings(BaseSettings):
@@ -385,6 +390,25 @@ class Settings(BaseSettings):
         if list(value) != sorted(value):
             raise ValueError("quantiles must be given in ascending order")
         return value
+
+    @property
+    def weather_start_date(self) -> date:
+        """Earliest day the weather ingest needs to fetch.
+
+        Not ``data_start_date``. That one exists for consumption, where
+        eleven years of history carry the calendar work and the 2023
+        earthquake level shift. No weather feature reaches before the
+        model window: the earliest instant any builder reads is the
+        two-day lag behind the first issuance, 2021-03-30 21:00 UTC as
+        measured. The pad covers that lag and the request padding with
+        room to spare.
+
+        This is a real cost, not tidiness. Open-Meteo rate-limits to
+        roughly two requests per 133 seconds, so one year of eleven
+        provinces takes about twelve minutes; defaulting to 2016 spent
+        over an hour per product fetching years nothing would read.
+        """
+        return self.model_start_date - timedelta(days=WEATHER_START_PAD_DAYS)
 
     @property
     def has_epias_credentials(self) -> bool:

@@ -90,7 +90,10 @@ def ingest_weather_command(
 
     settings = get_settings()
     names = sources or sorted(SOURCES)
-    first = _as_date(start, settings.data_start_date)
+    # weather_start_date, not data_start_date: no weather feature reaches
+    # before the model window, and at twelve rate-limited minutes a year
+    # the difference is over an hour per product. --start still overrides.
+    first = _as_date(start, settings.weather_start_date)
     last = _as_date(end, datetime.now(ISTANBUL).date() + timedelta(days=2))
     for name in names:
         typer.echo(f"{name}: {ingest_weather(name, first, last)}")

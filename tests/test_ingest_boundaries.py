@@ -329,3 +329,40 @@ class TestAWindowBeforeTheProductStarts:
         )
         assert result["start"] == "2016-01-01"
         assert result["end"] == "2017-01-01"
+
+
+class TestTheWeatherWindowIsNotTheDataWindow:
+    """Weather is fetched for the model window, consumption for all of it.
+
+    data_start_date is 2016 because the consumption history carries the
+    calendar work and the 2023 earthquake level shift. No weather feature
+    reaches that far: the earliest instant any builder reads is the two-day
+    observation lag behind the first issuance. Defaulting the weather ingest
+    to 2016 cost over an hour per product at Open-Meteo's rate limit, for
+    years nothing would ever read.
+    """
+
+    def test_the_weather_start_sits_before_the_model_window(self) -> None:
+        from loadforecast.config import WEATHER_START_PAD_DAYS, get_settings
+
+        settings = get_settings()
+        gap = (settings.model_start_date - settings.weather_start_date).days
+        assert gap == WEATHER_START_PAD_DAYS
+
+    def test_it_is_much_later_than_the_data_start(self) -> None:
+        from loadforecast.config import get_settings
+
+        settings = get_settings()
+        assert settings.weather_start_date > settings.data_start_date
+
+    def test_the_pad_covers_the_lag_the_builders_read(self) -> None:
+        """The two-day lag behind the first issuance must fall inside it."""
+        import pandas as pd
+
+        from loadforecast.config import get_settings
+        from loadforecast.features.build import target_hours_utc
+
+        settings = get_settings()
+        hours = target_hours_utc(settings.model_start_date)
+        earliest = (hours - pd.Timedelta(days=2)).min().date()
+        assert settings.weather_start_date < earliest
