@@ -1,9 +1,9 @@
 {
   "backtest_mape_pct": 2.4382665228892937,
-  "live_mape_pct": null,
-  "live_days_scored": 0,
+  "live_mape_pct": 1.8446587028303725,
+  "live_days_scored": 1,
   "minimum_days": 14,
   "tolerance_pct": 25.0,
   "status": "insufficient_live_days",
-  "detail": "0 scored day(s); 14 needed before judging"
+  "detail": "1 scored day(s); 14 needed before judging"
 }
