@@ -1,0 +1,23 @@
+{
+  "issue_date": "2026-12-08",
+  "model": "lightgbm_quantile",
+  "quantiles": [
+    0.1,
+    0.5,
+    0.9
+  ],
+  "train_rows": 49305,
+  "train_days": 2055,
+  "first_train_date": "2021-04-01",
+  "best_rounds": {
+    "0.1": 600,
+    "0.5": 600,
+    "0.9": 140
+  },
+  "quantile_shifts_mwh": {
+    "0.1": -246.91,
+    "0.5": 485.1,
+    "0.9": 1204.08
+  },
+  "calibration_rows": 15960
+}
