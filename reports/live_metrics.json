@@ -1,48 +1,48 @@
 {
-  "generated_at": "2026-12-16T18:49:08+00:00",
+  "generated_at": "2026-12-17T15:03:53+00:00",
   "quantiles": [
     0.1,
     0.5,
     0.9
   ],
-  "published_hours": 120,
-  "awaiting_outcome_hours": 24,
-  "scored_hours": 96,
-  "issuance_days_published": 5,
+  "published_hours": 144,
+  "awaiting_outcome_hours": 32,
+  "scored_hours": 112,
+  "issuance_days_published": 6,
   "status": "scored",
   "window": {
     "first_issue_date": "2026-12-04",
-    "last_issue_date": "2026-12-08",
-    "issuance_days_scored": 4
+    "last_issue_date": "2026-12-16",
+    "issuance_days_scored": 5
   },
   "scores": {
-    "observations": 96,
+    "observations": 112,
     "dropped": 0,
-    "days": 4,
-    "mape_pct": 2.936268019818304,
-    "mae_mwh": 1374.7205071329388,
-    "rmse_mwh": 1711.2311353011044,
-    "coverage_pct": 68.75,
+    "days": 5,
+    "mape_pct": 2.9632952026416906,
+    "mae_mwh": 1371.0107659959435,
+    "rmse_mwh": 1675.0999441980466,
+    "coverage_pct": 63.39285714285714,
     "nominal_coverage_pct": 80.0,
-    "coverage_gap_pp": -11.25,
-    "interval_width_mwh": 3055.525162795544,
-    "interval_width_pct_of_mean": 6.996784148898783,
-    "mean_pinball_mwh": 476.7389983771399,
+    "coverage_gap_pp": -16.60714285714286,
+    "interval_width_mwh": 2981.6941096387322,
+    "interval_width_pct_of_mean": 6.807449873448869,
+    "mean_pinball_mwh": 471.588010662052,
     "crossing_pct": 0.0,
     "pinball_mwh": {
-      "0.1": 287.3181207371458,
-      "0.5": 687.3602535664694,
-      "0.9": 455.53862082780444
+      "0.1": 282.8177875030213,
+      "0.5": 685.5053829979718,
+      "0.9": 446.440861485163
     }
   },
   "vs_official": {
     "reference": "official_mwh",
-    "observations": 96,
-    "model_mape_pct": 2.936268019818304,
-    "reference_mape_pct": 1.358012975895636,
-    "mape_skill_pct": -116.2179649190596,
-    "mae_skill_pct": -132.52328072615947,
-    "rmse_skill_pct": -120.43856592266474
+    "observations": 112,
+    "model_mape_pct": 2.9632952026416906,
+    "reference_mape_pct": 1.5398601253442348,
+    "mape_skill_pct": -92.43924521905831,
+    "mae_skill_pct": -102.68548475078738,
+    "rmse_skill_pct": -82.18728637709376
   },
   "by_day": [
     {
@@ -68,6 +68,12 @@
       "hours": 24,
       "mape_pct": 2.7525572680829073,
       "official_mape_pct": 0.9966972309568913
+    },
+    {
+      "issue_date": "2026-12-16",
+      "hours": 16,
+      "mape_pct": 3.1254582995820117,
+      "official_mape_pct": 2.6309430220358268
     }
   ]
 }
