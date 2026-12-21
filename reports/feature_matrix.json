@@ -1,18 +1,18 @@
 {
-  "generated_at": "2026-12-03T15:42:30+00:00",
+  "generated_at": "2026-12-21T19:01:29+00:00",
   "window": {
     "model_start_date": "2021-04-01",
     "backtest_start_date": "2023-01-01",
     "first_issue_date": "2021-04-01",
-    "last_issue_date": "2026-12-02",
+    "last_issue_date": "2026-12-22",
     "weather_lead_days": 2,
     "issuance_time_local": "10:00:00"
   },
   "issuances": {
-    "requested": 2072,
-    "served": 2050,
+    "requested": 2092,
+    "served": 2070,
     "skipped": 22,
-    "served_pct": 98.94
+    "served_pct": 98.95
   },
   "skipped": {
     "count": 22,
@@ -48,7 +48,7 @@
     }
   },
   "rows": {
-    "total": 49200,
+    "total": 49680,
     "hours_per_day": [
       24
     ]
@@ -99,18 +99,21 @@
       "obs_temp_mean_24h",
       "obs_temp_lag_2d"
     ],
-    "null_counts": {},
+    "null_counts": {
+      "load_lag_2d": 4,
+      "obs_temp_lag_2d": 189
+    },
     "zero_variance": [
       "day_hour_count"
     ]
   },
   "target": {
     "column": "target_mwh",
-    "nulls": 10,
+    "nulls": 52,
     "null_note": "unrealised hours of the day in flight at ingest time, not a data defect",
     "min_mwh": 19209.2,
     "max_mwh": 59503.67,
-    "mean_mwh": 38649.28
+    "mean_mwh": 38700.37
   },
   "regime_days": {
     "is_holiday": 92,

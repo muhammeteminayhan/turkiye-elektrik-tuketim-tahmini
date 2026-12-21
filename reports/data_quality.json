@@ -1,9 +1,9 @@
 {
-  "generated_at_utc": "2026-12-03T12:30:18+00:00",
-  "git_commit": "670e747",
+  "generated_at_utc": "2026-12-21T19:00:46+00:00",
+  "git_commit": "764095c",
   "window": {
     "start": "2016-01-01",
-    "end": "2026-12-03"
+    "end": "2026-12-21"
   },
   "irregular_local_days": [
     {
@@ -16,23 +16,23 @@
     "consumption": {
       "series": "consumption",
       "description": "Realised hourly consumption, the target variable.",
-      "rows": 95749,
+      "rows": 96187,
       "duplicate_instants": 0,
       "first_local_date": "2016-01-01",
-      "last_local_date": "2026-12-03",
+      "last_local_date": "2026-12-21",
       "completeness": {
-        "expected_hours": 95759,
-        "present_hours": 95749,
-        "missing_hours": 10,
-        "missing_pct": 0.0104,
+        "expected_hours": 96191,
+        "present_hours": 96187,
+        "missing_hours": 4,
+        "missing_pct": 0.0042,
         "unexpected_hours": 0,
         "gap_count": 1,
-        "longest_gap_hours": 10,
+        "longest_gap_hours": 4,
         "gaps": [
           {
-            "start_utc": "2026-12-03T11:00:00+00:00",
-            "end_utc": "2026-12-03T20:00:00+00:00",
-            "hours": 10
+            "start_utc": "2026-12-21T17:00:00+00:00",
+            "end_utc": "2026-12-21T20:00:00+00:00",
+            "hours": 4
           }
         ]
       },
@@ -43,7 +43,7 @@
           "zeros": 0,
           "min": 15333.3,
           "max": 59503.67,
-          "mean": 35926.237,
+          "mean": 35964.995,
           "outside_typical_band": 0,
           "typical_band": [
             15000.0,
@@ -54,7 +54,7 @@
       "coverage": {
         "consumption_mwh": {
           "first": "2016-01-01",
-          "last": "2026-12-03"
+          "last": "2026-12-21"
         }
       },
       "dst_days": [
@@ -72,17 +72,17 @@
     },
     "load_plan": {
       "series": "load_plan",
-      "description": "Official day-ahead hourly demand forecast, the benchmark.",
-      "rows": 95759,
+      "description": "Official day-ahead hourly demand forecast, the benchmark. Publication hour not yet measured, so it is treated as a 14:00 batch like mcp until the first live run observes otherwise.",
+      "rows": 96167,
       "duplicate_instants": 0,
       "first_local_date": "2016-01-01",
-      "last_local_date": "2026-12-04",
+      "last_local_date": "2026-12-21",
       "completeness": {
-        "expected_hours": 95759,
-        "present_hours": 95759,
+        "expected_hours": 96191,
+        "present_hours": 96167,
         "missing_hours": 24,
-        "missing_pct": 0.0251,
-        "unexpected_hours": 24,
+        "missing_pct": 0.025,
+        "unexpected_hours": 0,
         "gap_count": 1,
         "longest_gap_hours": 24,
         "gaps": [
@@ -96,11 +96,11 @@
       "columns": {
         "load_plan_mwh": {
           "nulls": 97,
-          "null_pct": 0.1013,
+          "null_pct": 0.1009,
           "zeros": 0,
           "min": 17237.0,
           "max": 60026.0,
-          "mean": 35727.716,
+          "mean": 35764.992,
           "outside_typical_band": 0,
           "typical_band": [
             15000.0,
@@ -111,7 +111,7 @@
       "coverage": {
         "load_plan_mwh": {
           "first": "2016-01-01",
-          "last": "2026-12-04"
+          "last": "2026-12-21"
         }
       },
       "dst_days": [
@@ -129,14 +129,14 @@
     },
     "mcp": {
       "series": "mcp",
-      "description": "Day-ahead market clearing price (PTF).",
-      "rows": 95759,
+      "description": "Day-ahead market clearing price (PTF). EPIAS announces the next day's 24 hours at 14:00 local, after the 12:30 bid deadline, so a D+1 price is not known at a 10:00 issuance.",
+      "rows": 96191,
       "duplicate_instants": 0,
       "first_local_date": "2016-01-01",
-      "last_local_date": "2026-12-03",
+      "last_local_date": "2026-12-21",
       "completeness": {
-        "expected_hours": 95759,
-        "present_hours": 95759,
+        "expected_hours": 96191,
+        "present_hours": 96191,
         "missing_hours": 0,
         "missing_pct": 0.0,
         "unexpected_hours": 0,
@@ -148,30 +148,30 @@
         "mcp_try": {
           "nulls": 0,
           "null_pct": 0.0,
-          "zeros": 656,
+          "zeros": 657,
           "min": 0.0,
           "max": 4800.0,
-          "mean": 1200.815,
+          "mean": 1208.756,
           "outside_typical_band": 0,
           "typical_band": null
         },
         "mcp_usd": {
           "nulls": 0,
           "null_pct": 0.0,
-          "zeros": 668,
+          "zeros": 669,
           "min": 0.0,
           "max": 542.0,
-          "mean": 64.21,
+          "mean": 64.183,
           "outside_typical_band": 0,
           "typical_band": null
         },
         "mcp_eur": {
           "nulls": 0,
           "null_pct": 0.0,
-          "zeros": 668,
+          "zeros": 669,
           "min": 0.0,
           "max": 518.81,
-          "mean": 58.161,
+          "mean": 58.142,
           "outside_typical_band": 0,
           "typical_band": null
         }
@@ -179,15 +179,15 @@
       "coverage": {
         "mcp_try": {
           "first": "2016-01-01",
-          "last": "2026-12-03"
+          "last": "2026-12-21"
         },
         "mcp_usd": {
           "first": "2016-01-01",
-          "last": "2026-12-03"
+          "last": "2026-12-21"
         },
         "mcp_eur": {
           "first": "2016-01-01",
-          "last": "2026-12-03"
+          "last": "2026-12-21"
         }
       },
       "dst_days": [
@@ -206,23 +206,28 @@
     "smp": {
       "series": "smp",
       "description": "Balancing market system marginal price (SMF).",
-      "rows": 95745,
+      "rows": 96174,
       "duplicate_instants": 0,
       "first_local_date": "2016-01-01",
-      "last_local_date": "2026-12-03",
+      "last_local_date": "2026-12-21",
       "completeness": {
-        "expected_hours": 95759,
-        "present_hours": 95745,
-        "missing_hours": 14,
-        "missing_pct": 0.0146,
+        "expected_hours": 96191,
+        "present_hours": 96174,
+        "missing_hours": 17,
+        "missing_pct": 0.0177,
         "unexpected_hours": 0,
-        "gap_count": 1,
-        "longest_gap_hours": 14,
+        "gap_count": 2,
+        "longest_gap_hours": 9,
         "gaps": [
           {
-            "start_utc": "2026-12-03T07:00:00+00:00",
-            "end_utc": "2026-12-03T20:00:00+00:00",
-            "hours": 14
+            "start_utc": "2026-12-21T12:00:00+00:00",
+            "end_utc": "2026-12-21T20:00:00+00:00",
+            "hours": 9
+          },
+          {
+            "start_utc": "2026-12-08T13:00:00+00:00",
+            "end_utc": "2026-12-08T20:00:00+00:00",
+            "hours": 8
           }
         ]
       },
@@ -230,10 +235,10 @@
         "smp_try": {
           "nulls": 0,
           "null_pct": 0.0,
-          "zeros": 2590,
+          "zeros": 2599,
           "min": 0.0,
           "max": 4800.0,
-          "mean": 1182.43,
+          "mean": 1190.321,
           "outside_typical_band": 0,
           "typical_band": null
         }
@@ -241,7 +246,7 @@
       "coverage": {
         "smp_try": {
           "first": "2016-01-01",
-          "last": "2026-12-03"
+          "last": "2026-12-21"
         }
       },
       "dst_days": [
@@ -263,19 +268,19 @@
       "series": "archive",
       "description": "ERA5 reanalysis actuals; comparison upper bound only.",
       "leakage_free": false,
-      "rows": 1053349,
+      "rows": 553674,
       "provinces": 11,
-      "first_local_date": "2016-01-01",
-      "last_local_date": "2026-12-03",
+      "first_local_date": "2021-03-18",
+      "last_local_date": "2026-12-22",
       "duplicate_keys": 0,
       "columns": {
         "temperature_2m": {
           "nulls": 0,
           "null_pct": 0.0,
-          "zeros": 834,
-          "min": -20.7,
+          "zeros": 420,
+          "min": -17.2,
           "max": 45.3,
-          "mean": 16.548,
+          "mean": 16.967,
           "outside_typical_band": 0,
           "typical_band": [
             -25.0,
@@ -288,7 +293,7 @@
           "zeros": 0,
           "min": 2.0,
           "max": 100.0,
-          "mean": 64.679,
+          "mean": 63.862,
           "outside_typical_band": 0,
           "typical_band": [
             0.0,
@@ -298,10 +303,10 @@
         "cloud_cover": {
           "nulls": 0,
           "null_pct": 0.0,
-          "zeros": 284020,
+          "zeros": 158148,
           "min": 0.0,
           "max": 100.0,
-          "mean": 38.916,
+          "mean": 38.775,
           "outside_typical_band": 0,
           "typical_band": [
             0.0,
@@ -311,10 +316,10 @@
         "shortwave_radiation": {
           "nulls": 0,
           "null_pct": 0.0,
-          "zeros": 490523,
+          "zeros": 256451,
           "min": 0.0,
           "max": 1037.0,
-          "mean": 197.706,
+          "mean": 201.43,
           "outside_typical_band": 0,
           "typical_band": [
             0.0,
@@ -324,53 +329,104 @@
       },
       "coverage": {
         "temperature_2m": {
-          "first": "2016-01-01",
-          "last": "2026-12-03"
+          "first": "2021-03-18",
+          "last": "2026-12-22"
         },
         "relative_humidity_2m": {
-          "first": "2016-01-01",
-          "last": "2026-12-03"
+          "first": "2021-03-18",
+          "last": "2026-12-22"
         },
         "cloud_cover": {
-          "first": "2016-01-01",
-          "last": "2026-12-03"
+          "first": "2021-03-18",
+          "last": "2026-12-22"
         },
         "shortwave_radiation": {
-          "first": "2016-01-01",
-          "last": "2026-12-03"
+          "first": "2021-03-18",
+          "last": "2026-12-22"
         }
       },
       "per_province_rows": {
-        "Adana": 95759,
-        "Ankara": 95759,
-        "Antalya": 95759,
-        "Bursa": 95759,
-        "Gaziantep": 95759,
-        "Istanbul": 95759,
-        "Izmir": 95759,
-        "Kocaeli": 95759,
-        "Konya": 95759,
-        "Mersin": 95759,
-        "Tekirdag": 95759
+        "Adana": 50334,
+        "Ankara": 50334,
+        "Antalya": 50334,
+        "Bursa": 50334,
+        "Gaziantep": 50334,
+        "Istanbul": 50334,
+        "Izmir": 50334,
+        "Kocaeli": 50334,
+        "Konya": 50334,
+        "Mersin": 50334,
+        "Tekirdag": 50334
       },
       "completeness_reference_province": "Istanbul",
       "completeness": {
-        "expected_hours": 95759,
-        "present_hours": 95759,
-        "missing_hours": 0,
-        "missing_pct": 0.0,
-        "unexpected_hours": 0,
-        "gap_count": 0,
-        "longest_gap_hours": 0,
-        "gaps": []
+        "expected_hours": 96191,
+        "present_hours": 50334,
+        "missing_hours": 45860,
+        "missing_pct": 47.676,
+        "unexpected_hours": 3,
+        "gap_count": 10,
+        "longest_gap_hours": 45671,
+        "gaps": [
+          {
+            "start_utc": "2015-12-31T22:00:00+00:00",
+            "end_utc": "2021-03-17T20:00:00+00:00",
+            "hours": 45671
+          },
+          {
+            "start_utc": "2026-12-05T00:00:00+00:00",
+            "end_utc": "2026-12-05T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-06T00:00:00+00:00",
+            "end_utc": "2026-12-06T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-07T00:00:00+00:00",
+            "end_utc": "2026-12-07T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-09T00:00:00+00:00",
+            "end_utc": "2026-12-09T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-17T00:00:00+00:00",
+            "end_utc": "2026-12-17T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-18T00:00:00+00:00",
+            "end_utc": "2026-12-18T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-19T00:00:00+00:00",
+            "end_utc": "2026-12-19T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-20T00:00:00+00:00",
+            "end_utc": "2026-12-20T20:00:00+00:00",
+            "hours": 21
+          },
+          {
+            "start_utc": "2026-12-21T00:00:00+00:00",
+            "end_utc": "2026-12-21T20:00:00+00:00",
+            "hours": 21
+          }
+        ]
       },
       "dst_days": [
         {
           "date": "2016-03-27",
           "kind": "short",
           "expected_hours": 23,
-          "actual_rows": 23,
-          "ok": true
+          "actual_rows": 0,
+          "ok": false
         }
       ],
       "schema": {
@@ -381,143 +437,26 @@
       "series": "analysis",
       "description": "Stitched first hours of each run; near-actual, not day-ahead.",
       "leakage_free": false,
-      "rows": 1053327,
-      "provinces": 11,
-      "first_local_date": "2016-01-01",
-      "last_local_date": "2026-12-03",
-      "duplicate_keys": 0,
-      "columns": {
-        "temperature_2m": {
-          "nulls": 96624,
-          "null_pct": 9.1732,
-          "zeros": 697,
-          "min": -17.2,
-          "max": 45.3,
-          "mean": 16.739,
-          "outside_typical_band": 0,
-          "typical_band": [
-            -25.0,
-            48.0
-          ]
-        },
-        "relative_humidity_2m": {
-          "nulls": 96624,
-          "null_pct": 9.1732,
-          "zeros": 0,
-          "min": 2.0,
-          "max": 100.0,
-          "mean": 64.324,
-          "outside_typical_band": 0,
-          "typical_band": [
-            0.0,
-            100.0
-          ]
-        },
-        "cloud_cover": {
-          "nulls": 96371,
-          "null_pct": 9.1492,
-          "zeros": 256218,
-          "min": 0.0,
-          "max": 100.0,
-          "mean": 41.926,
-          "outside_typical_band": 0,
-          "typical_band": [
-            0.0,
-            100.0
-          ]
-        },
-        "shortwave_radiation": {
-          "nulls": 96624,
-          "null_pct": 9.1732,
-          "zeros": 445311,
-          "min": 0.0,
-          "max": 1050.0,
-          "mean": 196.13,
-          "outside_typical_band": 0,
-          "typical_band": [
-            0.0,
-            1200.0
-          ]
-        }
-      },
-      "coverage": {
-        "temperature_2m": {
-          "first": "2017-01-01",
-          "last": "2026-12-03"
-        },
-        "relative_humidity_2m": {
-          "first": "2017-01-01",
-          "last": "2026-12-03"
-        },
-        "cloud_cover": {
-          "first": "2016-12-31",
-          "last": "2026-12-03"
-        },
-        "shortwave_radiation": {
-          "first": "2017-01-01",
-          "last": "2026-12-03"
-        }
-      },
-      "per_province_rows": {
-        "Adana": 95757,
-        "Ankara": 95757,
-        "Antalya": 95757,
-        "Bursa": 95757,
-        "Gaziantep": 95757,
-        "Istanbul": 95757,
-        "Izmir": 95757,
-        "Kocaeli": 95757,
-        "Konya": 95757,
-        "Mersin": 95757,
-        "Tekirdag": 95757
-      },
-      "completeness_reference_province": "Istanbul",
-      "completeness": {
-        "expected_hours": 95759,
-        "present_hours": 95757,
-        "missing_hours": 2,
-        "missing_pct": 0.0021,
-        "unexpected_hours": 0,
-        "gap_count": 1,
-        "longest_gap_hours": 2,
-        "gaps": [
-          {
-            "start_utc": "2015-12-31T22:00:00+00:00",
-            "end_utc": "2015-12-31T23:00:00+00:00",
-            "hours": 2
-          }
-        ]
-      },
-      "dst_days": [
-        {
-          "date": "2016-03-27",
-          "kind": "short",
-          "expected_hours": 23,
-          "actual_rows": 23,
-          "ok": true
-        }
-      ],
-      "schema": {
-        "valid": true
-      }
+      "rows": 0,
+      "status": "empty"
     },
     "forecast": {
       "series": "forecast",
       "description": "Fixed lead time via _previous_dayN; the honest forecast input.",
       "leakage_free": true,
-      "rows": 1053327,
+      "rows": 554367,
       "provinces": 11,
-      "first_local_date": "2016-01-01",
-      "last_local_date": "2026-12-03",
+      "first_local_date": "2021-03-25",
+      "last_local_date": "2026-12-23",
       "duplicate_keys": 0,
       "columns": {
         "temperature_2m": {
-          "nulls": 509916,
-          "null_pct": 48.41,
-          "zeros": 355,
+          "nulls": 5676,
+          "null_pct": 1.0239,
+          "zeros": 382,
           "min": -16.1,
           "max": 47.0,
-          "mean": 17.559,
+          "mean": 17.449,
           "outside_typical_band": 0,
           "typical_band": [
             -25.0,
@@ -525,12 +464,12 @@
           ]
         },
         "relative_humidity_2m": {
-          "nulls": 776556,
-          "null_pct": 73.7241,
+          "nulls": 272316,
+          "null_pct": 49.122,
           "zeros": 0,
           "min": 2.0,
           "max": 100.0,
-          "mean": 64.332,
+          "mean": 64.519,
           "outside_typical_band": 0,
           "typical_band": [
             0.0,
@@ -538,12 +477,12 @@
           ]
         },
         "cloud_cover": {
-          "nulls": 776556,
-          "null_pct": 73.7241,
-          "zeros": 73535,
+          "nulls": 272316,
+          "null_pct": 49.122,
+          "zeros": 74649,
           "min": 0.0,
           "max": 100.0,
-          "mean": 46.716,
+          "mean": 46.955,
           "outside_typical_band": 0,
           "typical_band": [
             0.0,
@@ -551,12 +490,12 @@
           ]
         },
         "shortwave_radiation": {
-          "nulls": 776556,
-          "null_pct": 73.7241,
-          "zeros": 127606,
+          "nulls": 272316,
+          "null_pct": 49.122,
+          "zeros": 130645,
           "min": 0.0,
           "max": 1059.0,
-          "mean": 201.251,
+          "mean": 198.97,
           "outside_typical_band": 0,
           "typical_band": [
             0.0,
@@ -567,48 +506,48 @@
       "coverage": {
         "temperature_2m": {
           "first": "2021-03-25",
-          "last": "2026-12-03"
+          "last": "2026-12-23"
         },
         "relative_humidity_2m": {
           "first": "2024-01-20",
-          "last": "2026-12-03"
+          "last": "2026-12-23"
         },
         "cloud_cover": {
           "first": "2024-01-20",
-          "last": "2026-12-03"
+          "last": "2026-12-23"
         },
         "shortwave_radiation": {
           "first": "2024-01-20",
-          "last": "2026-12-03"
+          "last": "2026-12-23"
         }
       },
       "per_province_rows": {
-        "Adana": 95757,
-        "Ankara": 95757,
-        "Antalya": 95757,
-        "Bursa": 95757,
-        "Gaziantep": 95757,
-        "Istanbul": 95757,
-        "Izmir": 95757,
-        "Kocaeli": 95757,
-        "Konya": 95757,
-        "Mersin": 95757,
-        "Tekirdag": 95757
+        "Adana": 50397,
+        "Ankara": 50397,
+        "Antalya": 50397,
+        "Bursa": 50397,
+        "Gaziantep": 50397,
+        "Istanbul": 50397,
+        "Izmir": 50397,
+        "Kocaeli": 50397,
+        "Konya": 50397,
+        "Mersin": 50397,
+        "Tekirdag": 50397
       },
       "completeness_reference_province": "Istanbul",
       "completeness": {
-        "expected_hours": 95759,
-        "present_hours": 95757,
-        "missing_hours": 2,
-        "missing_pct": 0.0021,
-        "unexpected_hours": 0,
+        "expected_hours": 96191,
+        "present_hours": 50397,
+        "missing_hours": 45842,
+        "missing_pct": 47.6573,
+        "unexpected_hours": 48,
         "gap_count": 1,
-        "longest_gap_hours": 2,
+        "longest_gap_hours": 45842,
         "gaps": [
           {
             "start_utc": "2015-12-31T22:00:00+00:00",
-            "end_utc": "2015-12-31T23:00:00+00:00",
-            "hours": 2
+            "end_utc": "2021-03-24T23:00:00+00:00",
+            "hours": 45842
           }
         ]
       },
@@ -617,8 +556,8 @@
           "date": "2016-03-27",
           "kind": "short",
           "expected_hours": 23,
-          "actual_rows": 23,
-          "ok": true
+          "actual_rows": 0,
+          "ok": false
         }
       ],
       "schema": {
