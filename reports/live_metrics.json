@@ -1,48 +1,48 @@
 {
-  "generated_at": "2026-12-23T15:36:41+00:00",
+  "generated_at": "2026-12-24T15:28:19+00:00",
   "quantiles": [
     0.1,
     0.5,
     0.9
   ],
-  "published_hours": 288,
+  "published_hours": 312,
   "awaiting_outcome_hours": 31,
-  "scored_hours": 257,
-  "issuance_days_published": 12,
+  "scored_hours": 281,
+  "issuance_days_published": 13,
   "status": "scored",
   "window": {
     "first_issue_date": "2026-12-04",
-    "last_issue_date": "2026-12-22",
-    "issuance_days_scored": 11
+    "last_issue_date": "2026-12-23",
+    "issuance_days_scored": 12
   },
   "scores": {
-    "observations": 257,
+    "observations": 281,
     "dropped": 0,
-    "days": 11,
-    "mape_pct": 3.1362684437273907,
-    "mae_mwh": 1375.6598443743603,
-    "rmse_mwh": 1708.2463645306814,
-    "coverage_pct": 59.53307392996109,
+    "days": 12,
+    "mape_pct": 3.1181500007803997,
+    "mae_mwh": 1362.0128584167387,
+    "rmse_mwh": 1668.36018888194,
+    "coverage_pct": 57.29537366548043,
     "nominal_coverage_pct": 80.0,
-    "coverage_gap_pp": -20.46692607003891,
-    "interval_width_mwh": 3000.792460008098,
-    "interval_width_pct_of_mean": 6.9191662047585725,
-    "mean_pinball_mwh": 471.71548787884495,
+    "coverage_gap_pp": -22.704626334519567,
+    "interval_width_mwh": 2996.4043627896344,
+    "interval_width_pct_of_mean": 6.905876500998036,
+    "mean_pinball_mwh": 468.03870194918863,
     "crossing_pct": 0.0,
     "pinball_mwh": {
-      "0.1": 343.7083340291641,
-      "0.5": 687.8299221871802,
-      "0.9": 383.60820742019075
+      "0.1": 345.0582354212193,
+      "0.5": 681.0064292083694,
+      "0.9": 378.05144121797724
     }
   },
   "vs_official": {
     "reference": "official_mwh",
-    "observations": 257,
-    "model_mape_pct": 3.1362684437273907,
-    "reference_mape_pct": 2.4257023828707185,
-    "mape_skill_pct": -29.2932086753259,
-    "mae_skill_pct": -32.38551267425294,
-    "rmse_skill_pct": -23.977626308175747
+    "observations": 281,
+    "model_mape_pct": 3.1181500007803997,
+    "reference_mape_pct": 2.3350427058791654,
+    "mape_skill_pct": -33.53717227224704,
+    "mae_skill_pct": -35.772548987960405,
+    "rmse_skill_pct": -26.009020873601905
   },
   "by_day": [
     {
@@ -84,32 +84,38 @@
     {
       "issue_date": "2026-12-18",
       "hours": 24,
-      "mape_pct": 3.088880655540662,
-      "official_mape_pct": 2.5206304133363
+      "mape_pct": 3.0884146317930394,
+      "official_mape_pct": 2.520957177906273
     },
     {
       "issue_date": "2026-12-19",
       "hours": 24,
-      "mape_pct": 3.8287305871705284,
-      "official_mape_pct": 3.7697511588533663
+      "mape_pct": 3.8204720216031474,
+      "official_mape_pct": 3.7643974207442503
     },
     {
       "issue_date": "2026-12-20",
       "hours": 24,
-      "mape_pct": 3.2422234885498438,
-      "official_mape_pct": 4.016171545472733
+      "mape_pct": 3.2368334505773095,
+      "official_mape_pct": 4.006980028427829
     },
     {
       "issue_date": "2026-12-21",
       "hours": 24,
-      "mape_pct": 3.3441656788903553,
-      "official_mape_pct": 3.6954975061981448
+      "mape_pct": 3.2347812262564437,
+      "official_mape_pct": 3.582574429321557
     },
     {
       "issue_date": "2026-12-22",
+      "hours": 24,
+      "mape_pct": 3.6825573554799975,
+      "official_mape_pct": 2.378597999756562
+    },
+    {
+      "issue_date": "2026-12-23",
       "hours": 17,
-      "mape_pct": 5.710602342865716,
-      "official_mape_pct": 3.9113428539693853
+      "mape_pct": 4.814235376274411,
+      "official_mape_pct": 2.658786005685176
     }
   ]
 }
