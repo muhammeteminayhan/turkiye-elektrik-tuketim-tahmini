@@ -211,15 +211,15 @@ puanı. Sonucu beklenen saatler ayrıca sayılır; onları sessizce düşüren b
 skor, boru hattı her yayımlayamadığında iyileşirdi.
 
 <!-- LIVE_METRICS_START -->
-**Pencere:** 2026-12-04 – 2026-12-31 (19 puanlanmış gün, 450 saat; 30 saat sonucunu bekliyor)
+**Pencere:** 2026-12-04 – 2027-01-01 (20 puanlanmış gün, 472 saat; 32 saat sonucunu bekliyor)
 
 | Ölçüt | Değer |
 |---|---|
-| MAPE | %3,476 |
-| MAE | 1421 MWh |
-| P10–P90 kapsama | %59,3 |
-| Pinball | 486,7 |
-| Resmî plana karşı | -%32,3 |
+| MAPE | %3,757 |
+| MAE | 1519 MWh |
+| P10–P90 kapsama | %57,8 |
+| Pinball | 521,0 |
+| Resmî plana karşı | -%39,6 |
 <!-- LIVE_METRICS_END -->
 
 ## 9. Grafikler
